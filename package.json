@@ -1,0 +1,20 @@
+{
+  "name": "kare-payments",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "npm run compile && vite build",
+    "test": "node --test test/*.test.js",
+    "compile": "node scripts/compile.mjs"
+  },
+  "dependencies": {
+    "ethers": "^6.13.5"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0",
+    "solc": "0.8.24",
+    "ganache": "^7.9.2"
+  }
+}
