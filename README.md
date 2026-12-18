@@ -1,28 +1,32 @@
-# Kare — testnet prototype
+# Kare — ME testnet prototype
 
-Kare is a non-custodial payments concept for Meta Earth. This repository contains a responsive animated frontend and a native-MEC EVM settlement prototype. **Not audited. Never use with real funds.**
+Kare is a non-custodial crypto payment concept for merchants, built for the Meta Earth ecosystem. **This is unaudited prototype code. Never use real funds.**
 
-## Current status
-- Animated landing page and merchant/checkout UI.
-- Merchant-created invoice contract forwards the exact native token amount directly to the merchant in the same transaction. No gateway fee. On-chain invoice IDs prevent duplicate settlement.
-- Local tests validate exact merchant receipt, settlement event, replay, expiry and wrong-value behaviour. The frontend verifies that deployed runtime bytecode matches the bundled build; this does not authenticate the merchant.
-- Deployment to ME testnet is pending. The merchant workspace can deploy the contract through a connected wallet; the address is stored locally in that browser. `VITE_SETTLEMENT_ADDRESS` can alternatively be set for a shared deployment.
-- Cross-chain routing, swaps, ME Pass wallet integration, backend persistence, GitHub publishing and public hosting are **not implemented**.
+## Implemented
+- Responsive landing page, custom motion and wallet-connected merchant workspace.
+- Merchant-created on-chain invoices in either native test MEC or **Kare Test Dollar (kUSD)**, an unrestricted-faucet token with **no monetary value**. kUSD is not USDC or any real stablecoin.
+- Exact-amount direct settlement from payer to merchant; zero Kare gateway fee. Payer and merchant pay their own network gas. The token flow requires approval and a separate payment transaction.
+- Invoice replay, expiry, merchant-only cancellation, incorrect amount, failed transfers and fee-on-transfer checks. The UI supports only the bundled test token, verifies deployed contract/token runtime bytecode, and displays addresses for independent verification.
+- Browser-local recent requests, with status read from on-chain receipts and contract state. This is not synced between devices; clearing browser storage removes the local list. An existing matching settlement contract can be imported and an invoice recovered from its confirmed creation transaction and connected merchant wallet.
+- Locally tested Solidity contracts. Run `npm test`. Build frontend and compile contracts: `npm run build`.
 
-## Run
-Node 20+: `npm install && npm run dev`. Tests: `npm test`; build: `npm run build`.
-The frontend requests wallet approval for transactions and does not collect private keys. Payment links include the deployed contract address and invoice ID. Recipients must independently verify the contract and merchant address; an arbitrary address in a link is not authenticated. To configure a deployed contract, create `.env.local` with `VITE_SETTLEMENT_ADDRESS=0x...`, then restart the server. Never put a private key into a VITE environment variable.
+## Not implemented / not verified
+- Deployment on ME testnet, a real cross-chain route or swap, ME Pass integration, merchant authentication, account-synced database, public hosting, audit, production finality policy, refund or bridge recovery.
+- Current application supports **only same-chain test MEC and test kUSD**, not arbitrary chains or tokens. No quote or bridge fee is fabricated.
+- A matching contract code does not prove who the merchant is. Verify addresses independently; anyone can deploy the contract, issue an invoice and send a link.
 
-## Network
-ME testnet EVM: chain ID 400, RPC `https://beta-hub-8545.explorer-testnet.me`. Do not confuse with other chains using the same chain ID. Use a separate test-only wallet. Network/bridge fees remain separate from Kare's 0% gateway fee.
+## Run locally
+Node 20+: `npm install && npm run dev`. Open the localhost URL on the same computer with an EVM wallet extension. `npm run build` creates `dist/` for static hosting; the hosted wallet flow requires a secure HTTPS origin. Free hosting availability and quotas depend on the provider.
 
-## Security notes
-This is an unaudited prototype; native MEC only. Invoice creation is an on-chain transaction and the merchant pays gas. The contract has no owner privileges and does not take custody between transactions. An invoice cannot currently be cancelled, and its identifier is public. Transaction-finality handling, token settlement, event indexer, deployment scripts, external security review, cross-chain recovery and production controls remain to be implemented.
+## Testnet flow
+1. Connect a separate test-only EVM wallet on ME testnet (chain ID 400; RPC `https://beta-hub-8545.explorer-testnet.me`). Other chains also use chain ID 400; validate the RPC and never use real funds.
+2. From the merchant workspace, deploy the settlement contract by approving the transaction in the wallet. Copy its address and transaction hash. The configured address is local to this browser; a shared build can instead set `VITE_SETTLEMENT_ADDRESS` before building.
+3. For the token route, deploy the **valueless** kUSD contract. Copy its address. Another test wallet may paste that token address into the mint form and claim 1,000 kUSD for itself. Users need test MEC for gas.
+4. Create a native or kUSD invoice and share its payment link. Verify the recipient and contract addresses. For kUSD, the payer approves the exact token amount and then separately confirms payment.
+5. Verify receipt and settlement on the chain. The explorer may not show EVM transactions, so RPC verification may be required.
 
-## Hosting and deployment
+To recover on another browser, import the verified settlement address, connect the merchant wallet, and use the confirmed invoice-creation transaction hash in the recovery form. This recovers one invoice at a time and does not recreate lost transaction hashes.
 
-`npm run build` creates `dist/`. The files in `dist/` are a static website that can be uploaded to a free static host. Availability, terms and limits depend on the provider. The project is not published automatically. A public HTTPS URL is required for most wallet extension flows; the Arena file viewer is only a visual preview.
+The app never asks for private keys. Do not put private keys in source code or `VITE_` environment variables. The merchant can cancel an unpaid invoice on chain, paying testnet gas. Token approvals can be revoked in the test-token setup. A successful approval may remain if payment later fails. Independent security review and extensive adversarial tests are required before any production consideration.
 
-After hosting, open the merchant app, connect a test-only EVM wallet on ME testnet (chain ID 400) and use **Deploy settlement contract**. Confirm the testnet transaction in your wallet. The address is retained in this browser's local storage. The signed transaction and gas come from the connected wallet, not the app. Record the resulting contract address and transaction hash for the hackathon.
-
-Before using a payment link, verify the merchant address and the deployment independently. Matching bytecode proves only that the contract matches this build; anyone can deploy it and create invoices. No real-world identity verification or malicious-link protection is implemented.
+The cancellation release changes the settlement bytecode and invoice layout. Deploy a new testnet settlement contract for this build; older contracts do not match the bundled bytecode and are intentionally rejected. The checkout confirms the expected PaymentSettled event after a transaction, but this prototype does not implement a production finality or reorg policy.
