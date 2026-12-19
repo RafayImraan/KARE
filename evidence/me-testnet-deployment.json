@@ -1,0 +1,13 @@
+{
+  "network": "Meta Earth ME EVM testnet",
+  "chainId": 400,
+  "contract": "KareSettlement",
+  "address": "0x88Cfedd5cf32C777025353126ACd67cDB1214F4e",
+  "deploymentTransaction": "0xeb778dac5c4133e09ad4d3998b29b9bf18c1c457a264940b81b971a7776b8509",
+  "deployer": "0xda24d0425dAc6De9Cc5485282473e7F2bF005303",
+  "blockNumber": 5914041,
+  "receiptStatus": 1,
+  "runtimeBytecodeMatchesLocalArtifact": true,
+  "verification": "eth_getTransactionReceipt and eth_getCode on ME EVM testnet RPC",
+  "note": "Deployment only; no end-to-end payment has been verified yet."
+}

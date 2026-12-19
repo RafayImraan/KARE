@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {matchesImmutableRuntime,validSwapConfig} from '../src/swap-checkout.js';
+import artifact from '../src/swap-pay-artifact.json' with {type:'json'};
+test('swap bytecode check permits only immutable words to vary',()=>{const s=artifact.deployedBytecode;assert.equal(matchesImmutableRuntime(s),true);const first=Object.values(artifact.immutableReferences)[0][0];const pos=2+first.start*2;const changed=s.slice(0,pos)+'ff'.repeat(first.length)+s.slice(pos+first.length*2);assert.equal(matchesImmutableRuntime(changed),true);assert.equal(matchesImmutableRuntime(s.slice(0,2)+'ff'+s.slice(4)),false);assert.equal(matchesImmutableRuntime('0x'),false)});
+test('swap configuration must provide all fixed addresses and router hash',()=>{const a='0x1111111111111111111111111111111111111111';assert.equal(validSwapConfig({adapter:a,router:a,inputToken:a,routerCodeHash:'0x'+'ab'.repeat(32)}),true);assert.equal(validSwapConfig({adapter:a,router:a,inputToken:a}),false)});

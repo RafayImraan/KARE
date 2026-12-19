@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import fs from 'node:fs';
+const src=fs.readFileSync('public/kare-checkout.js','utf8');const context=vm.createContext({URL});vm.runInContext(src,context);const v=context.KareCheckout.validateCheckoutUrl;
+const path='/#/pay/0x'+'12'.repeat(20)+'/0x'+'34'.repeat(32);
+test('widget validates trusted HTTPS checkout and permits local development',()=>{assert.equal(v('https://kare.example'+path,'https://kare.example'),'https://kare.example'+path);assert.equal(v('http://localhost:5173'+path,'http://localhost:5173'),'http://localhost:5173'+path)});
+test('widget rejects untrusted origins, malformed links and insecure public origin',()=>{assert.throws(()=>v('https://evil.example'+path,'https://kare.example'));assert.throws(()=>v('http://kare.example'+path,'http://kare.example'));assert.throws(()=>v('https://kare.example/#/admin','https://kare.example'));assert.throws(()=>v('https://kare.example'+path,''));assert.throws(()=>v('https://kare.example'+path,'https://kare.example/path'));});

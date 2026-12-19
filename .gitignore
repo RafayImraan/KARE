@@ -2,3 +2,7 @@ node_modules/
 dist/
 .env*
 !.env.example
+
+# Rust build cache; preserved test artifact is in artifacts/
+contracts/kare-wasm/target/
+*.zip

@@ -1,0 +1,10 @@
+import {createHash} from 'node:crypto';import {compareOrder} from './order-check.js';import {dispatchConfirmedOrder} from './webhook-dispatch.js';
+export const orderFromRow=r=>({chainId:r.chain_id,contract:r.contract_address,id:r.invoice_id,merchant:r.merchant_address,token:r.token_address,amountBaseUnits:r.amount_base_units});
+export const eventIdForOrder=o=>'evt_'+createHash('sha256').update(`${o.chainId}:${o.contract.toLowerCase()}:${o.id.toLowerCase()}`).digest('hex');
+// Trusted server only. DB must implement atomic RPCs in database/001_merchant_orders.sql.
+export function createDatabaseWorker({db,verifyForOrder,destination,secret,deliver=fetch,log=()=>{}}){
+ if(!db||typeof verifyForOrder!=='function')throw Error('Invalid worker configuration.');let cursor='';
+ async function scan(limit=50){const rows=await db.pendingOrders(cursor,limit);if(!rows.length){cursor='';return}for(const row of rows){cursor=row.id;try{const order=orderFromRow(row),observed=await verifyForOrder(order)(order.id);if(compareOrder(order,observed).match)await db.confirmOrder(row.id,eventIdForOrder(order))}catch(e){log({type:'verification-pending',orderId:row.id,reason:e.message})}}}
+ async function deliverBatch(limit=10){const jobs=await db.claim(limit,120);for(const job of jobs){let ok=false;try{const row=await db.orderById(job.order_id);if(!row||row.status!=='confirmed')throw Error('Confirmed order unavailable.');const order=orderFromRow(row);if(job.event_id!==eventIdForOrder(order))throw Error('Event mismatch.');const result=await dispatchConfirmedOrder({order,verify:verifyForOrder(order),destination,secret,deliver});if(result.eventId!==job.event_id)throw Error('Event mismatch.');ok=true}catch(e){log({type:'delivery-pending',eventId:job.event_id,reason:e.message})}try{const ack=await db.finish(job.outbox_id,job.lease_id,ok,Math.min(3600,30*2**Math.min(job.attempts-1,7)));if(!ack)log({type:'lease-expired',eventId:job.event_id});else if(ok)log({type:'delivered',eventId:job.event_id})}catch{log({type:'ack-failed',eventId:job.event_id})}}}
+ return {scan,deliverBatch};
+}

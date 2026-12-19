@@ -1,0 +1,15 @@
+{
+  "network": "Meta Earth ME EVM testnet",
+  "chainId": 400,
+  "contract": "0x88Cfedd5cf32C777025353126ACd67cDB1214F4e",
+  "invoiceId": "0xf0995afc274d4e7a5ef450d26b87569d49f8dc6157b7af56ca05260dfefad6b7",
+  "transactionHash": "0x065f5e25a3b8a4a6711f579f736fc016aa21d8149406754e4b0301ae05aeaa39",
+  "blockNumber": 5914079,
+  "receiptStatus": 1,
+  "merchant": "0xda24d0425dAc6De9Cc5485282473e7F2bF005303",
+  "payer": "0xda24d0425dAc6De9Cc5485282473e7F2bF005303",
+  "amount": "0.01 test MEC",
+  "event": "PaymentSettled",
+  "verification": "eth_getTransactionReceipt and decoded PaymentSettled event on ME EVM testnet",
+  "note": "Same-chain self-payment; this does not demonstrate cross-chain routing or ME Pass."
+}

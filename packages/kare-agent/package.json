@@ -1,0 +1,12 @@
+{
+  "name": "kare-agent",
+  "version": "0.0.0-private",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./budget.js",
+    "./client": "./client.js",
+    "./eip3009": "./eip3009.js",
+    "./database-budget": "./database-budget.js"
+  }
+}

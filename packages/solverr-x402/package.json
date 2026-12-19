@@ -1,0 +1,11 @@
+{
+  "name": "solverr-x402",
+  "version": "0.0.0-private",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./gate": "./gate.js",
+    "./facilitator": "./facilitator.js"
+  }
+}

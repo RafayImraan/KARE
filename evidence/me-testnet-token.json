@@ -1,0 +1,12 @@
+{
+ "network":"Meta Earth ME EVM testnet",
+ "chainId":400,
+ "token":"Kare Test Dollar (kUSD), valueless",
+ "address":"0x166cc841C80FBbC0fC76738D1ef70001cb3FBD75",
+ "deploymentTransaction":"0x9e92cd2f90265b154ac94b59aeae09ebaedf42b3185b6aa857621e0f9ff74f40",
+ "deployer":"0xda24d0425dAc6De9Cc5485282473e7F2bF005303",
+ "blockNumber":5914109,
+ "receiptStatus":1,
+ "runtimeBytecodeMatchesLocalArtifact":true,
+ "note":"Token deployment verified. Mint and token payment not yet verified."
+}
