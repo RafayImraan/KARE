@@ -1,13 +1,240 @@
-// Deliberately simulated end-to-end flow. Never send real assets to the displayed identifier.
-const api=async(path,payload)=>{let r;try{r=await fetch('/demo-api/'+path,payload===undefined?{cache:'no-store'}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)})}catch{throw Error('Demo server is not running. Start it with npm run demo.')}let d;try{d=await r.json()}catch{throw Error('Demo server unavailable. Start it with npm run demo.')}if(!r.ok)throw Error(d.reason?`${d.error} ${d.reason}`:(d.error||'Demo request failed.'));return d};
-const el=id=>document.getElementById(id);const text=(id,value)=>{const node=el(id);if(node)node.textContent=value};
-function options(select,items){select.replaceChildren(...items.map(x=>{let o=document.createElement('option');o.value=x;o.textContent=x;return o}))}
-export function demoMarkup(){return `<main class="demo-main"><a class="back" href="#/">← Back to Kare</a><div class="demo-header"><div><p class="kicker">KARE / INTERACTIVE PROTOTYPE</p><h1>One checkout.<br><em>The whole journey.</em></h1><p>Walk through merchant setup, checkout, webhook and agent payment in one place.</p></div><div class="demo-badge"><span>✳</span> END-TO-END SIMULATION</div></div><div class="demo-warning"><b>Simulation only.</b> These four network choices, wallet logins, swap quotes and deposits are simulated. No real email, wallet connection, transfer or private payment occurs. Never send funds to a demo identifier.</div><div class="demo-grid"><section class="panel demo-panel"><div class="panel-head"><div><span class="label">01 / MERCHANT</span><h2>Set up your business.</h2></div><span class="demo-number">01</span></div><p>Choose a simulated sign-in and settlement preference. No account is created.</p><form id="demo-merchant-form" class="demo-form"><label>Sign in with<select id="demo-login" class="token-input"></select></label><label>Business name<input id="demo-name" class="token-input" maxlength="60" placeholder="North Star Studio" required></label><label>Business logo <span class="small-print">optional, under 70 KB</span><input id="demo-logo" class="token-input" type="file" accept="image/png,image/jpeg,image/webp"></label><div class="demo-pair"><label>Payout network<select id="demo-payout-network" class="token-input"></select></label><label>Payout coin<select id="demo-payout-asset" class="token-input"></select></label></div><button class="button dark wide" type="submit">Simulate wallet verification ↗</button><p class="small-print">This button simulates the one-time signature; no wallet signature is requested.</p><div id="demo-merchant-status" class="message" role="status"></div></form></section><section class="panel demo-panel"><div class="panel-head"><div><span class="label">02 / CHECKOUT</span><h2>Pay your way.</h2></div><span class="demo-number">02</span></div><p>Pick a simulated source network and test coin. The merchant receives the exact demo amount.</p><form id="demo-quote-form" class="demo-form"><div class="demo-pair"><label>Customer network<select id="demo-source-network" class="token-input"></select></label><label>Customer coin<select id="demo-source-asset" class="token-input"></select></label></div><label id="demo-custom-label" hidden>Custom test token<input id="demo-custom-asset" class="token-input" maxlength="24" placeholder="TOKEN"></label><label>Merchant receives <span class="small-print">simulated units</span><input id="demo-amount" class="token-input" type="number" min="0.000001" step="0.000001" value="10" required></label><label class="demo-check"><input type="checkbox" id="demo-private"> Simulate Confidential Intents <span>(no actual privacy)</span></label><button class="button dark wide" type="submit">Get simulated quote ↗</button></form><div id="demo-checkout-result" class="demo-result" hidden><div class="demo-result-head"><span class="label">SIMULATED ONE-TIME IDENTIFIER</span><span class="demo-live-dot">●</span></div><strong id="demo-deposit"></strong><p>Not a wallet address. Never send funds.</p><div class="demo-line"><span>Customer pays</span><b id="demo-customer-pays"></b></div><div class="demo-line"><span>Simulated swap fee</span><b id="demo-fee"></b></div><div class="demo-line"><span>Merchant receives</span><b id="demo-merchant-receives"></b></div><p class="small-print">Fixed illustrative 1:1 rate, not a live Intents quote. 0% simulated Kare gateway fee.</p><button class="button dark wide" id="demo-transfer" type="button">Simulate transfer &amp; settlement ↗</button></div><div id="demo-checkout-status" class="message" role="status"></div></section><section class="panel demo-panel demo-webhook"><div class="panel-head"><div><span class="label">03 / MERCHANT SERVER</span><h2>Know when it lands.</h2></div><span class="demo-number">03</span></div><p>After simulated settlement, Kare sends an actual signed HTTP request to the built-in demo merchant receiver.</p><div class="demo-terminal"><span>WEBHOOK STATUS</span><strong id="demo-webhook-status">Waiting for a demo payment.</strong><code id="demo-event-id"></code><small>HMAC signature verified by demo receiver. Not an external merchant server or live settlement.</small></div></section><section class="panel demo-panel"><div class="panel-head"><div><span class="label">04 / AGENT CHECKOUT</span><h2>Let your agent pay.</h2></div><span class="demo-number">04</span></div><p>The local API returns HTTP 402. The demo agent checks its limit, signs a test authorization, retries and receives 200.</p><form id="demo-agent-form" class="demo-form"><label>Maximum spend <span class="small-print">TEST USD</span><input id="demo-limit" class="token-input" type="number" min="0.000001" step="0.000001" value="1" required></label><button class="button dark wide" type="submit">Run x402 simulation ↗</button></form><div class="demo-terminal"><span>API / AGENT TRACE</span><strong id="demo-agent-status">Ready · demo API price 0.1 TEST USD</strong><code id="demo-agent-trace"></code><small>Real local HTTP status codes; payment, wallet balance and facilitator are simulated.</small></div></section></div><div class="demo-bottom"><span>✳</span><p><b>Try the separate ME testnet checkout.</b> It supports same-chain test MEC and kUSD. Cross-chain routing and the above four-network experience remain simulated.</p><a href="#/app">Open testnet workspace ↗</a></div><div class="demo-bottom"><span>✳</span><p><b>Experimental x402 on ME testnet.</b> Prepare the valueless authorization token using your wallet. Actual ME x402 settlement is not yet verified.</p><a href="#/x402-testnet">Open development workspace ↗</a></div></main>`}
-export async function setupDemo(){let merchant=null,invoice=null,logo='';const status=(id,e)=>text(id,e?.message||String(e));try{const data=await api('networks');for(const id of ['demo-payout-network','demo-source-network'])options(el(id),data.networks);options(el('demo-payout-asset'),data.assets.filter(x=>x!=='CUSTOM TEST TOKEN'));options(el('demo-source-asset'),data.assets);options(el('demo-login'),data.logins);el('demo-source-network').value='Arbitrum';el('demo-source-asset').value='TEST USD';}catch(e){for(const id of ['demo-merchant-status','demo-checkout-status','demo-agent-status'])status(id,e);return}
- el('demo-source-asset').onchange=()=>{el('demo-custom-label').hidden=el('demo-source-asset').value!=='CUSTOM TEST TOKEN'};
- el('demo-logo').onchange=async e=>{const file=e.target.files?.[0];if(!file){logo='';return}if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>70000){logo='';e.target.value='';text('demo-merchant-status','Choose a PNG, JPG or WebP under 70 KB.');return}logo=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read logo.'));reader.readAsDataURL(file)})};
- el('demo-merchant-form').onsubmit=async e=>{e.preventDefault();let button=e.submitter;button.disabled=true;try{const r=await api('merchant',{login:el('demo-login').value,name:el('demo-name').value.trim(),network:el('demo-payout-network').value,asset:el('demo-payout-asset').value,logo,signed:true});merchant=r.merchant;invoice=null;el('demo-checkout-result').hidden=true;text('demo-merchant-status',`${merchant.name} is set up for ${merchant.asset} on ${merchant.network}. Simulated signature only.`);text('demo-webhook-status','Waiting for a demo payment.');text('demo-event-id','')}catch(err){status('demo-merchant-status',err)}finally{button.disabled=false}};
- el('demo-quote-form').onsubmit=async e=>{e.preventDefault();let button=e.submitter;button.disabled=true;try{if(!merchant)throw Error('Set up the demo merchant first.');const r=await api('quote',{merchantId:merchant.id,network:el('demo-source-network').value,asset:el('demo-source-asset').value,customAsset:el('demo-custom-asset').value.trim(),amount:el('demo-amount').value,confidential:el('demo-private').checked});invoice=r.invoice;el('demo-checkout-result').hidden=false;text('demo-deposit',invoice.address);text('demo-customer-pays',`${invoice.total} ${invoice.sourceAsset}`);text('demo-fee',`${invoice.fee} ${invoice.sourceAsset}`);text('demo-merchant-receives',`${invoice.payoutAmount} ${invoice.payoutAsset}`);text('demo-checkout-status','Quote ready · simulated only.');el('demo-transfer').disabled=false;text('demo-webhook-status','Waiting for a demo payment.');text('demo-event-id','')}catch(err){status('demo-checkout-status',err)}finally{button.disabled=false}};
- el('demo-transfer').onclick=async()=>{const b=el('demo-transfer');b.disabled=true;try{const r=await api('settle',{invoiceId:invoice.id});text('demo-checkout-status',`Simulated settlement complete · ${r.invoice.payoutAmount} ${r.invoice.payoutAsset} to demo merchant.`);text('demo-webhook-status','Delivered · signature verified');text('demo-event-id',r.webhook.eventId)}catch(err){status('demo-checkout-status',err);b.disabled=false}};
- el('demo-agent-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const r=await api('x402/run',{limit:el('demo-limit').value});text('demo-agent-status',`${r.initialStatus} Payment Required  →  ${r.finalStatus} OK`);text('demo-agent-trace',`Limit ${r.limit} · Paid ${r.price} · ${r.receipt}`)}catch(err){text('demo-agent-status','Agent stopped · limit or demo error');text('demo-agent-trace',err.message)}finally{b.disabled=false}};
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:6});
+const $=id=>document.getElementById(id);
+
+export function demoMarkup(){
+  return `<main class="demo-main">
+    <a class="back" href="#/">&larr; Back</a>
+    <div class="demo-header">
+      <div>
+        <p class="kicker">KARE / DEMO</p>
+        <h1>One checkout.<br><em>Clear from start to finish.</em></h1>
+        <p>Set up merchant payout, create an order, verify the deposit, and confirm with a signed webhook.</p>
+      </div>
+      <div class="demo-badge"><span>&#9670;</span> TESTNET DEMO</div>
+    </div>
+    <div class="demo-warning"><b>Test environment.</b> Use test networks and test assets only. Real payout happens only when the selected payout relayer is configured and funded.</div>
+    <div class="demo-grid">
+      <section class="panel demo-panel">
+        <div class="panel-head"><div><span class="label">01 / MERCHANT</span><h2>Set up your business.</h2></div><span class="demo-number">01</span></div>
+        <p>Choose sign-in and where you want to receive settlement.</p>
+        <form id="merchant-form" class="demo-form">
+          <label>Sign-in
+            <select id="m-login" class="token-input">
+              <option>Email magic link</option>
+              <option>ME Wallet</option>
+              <option>EVM Wallet</option>
+              <option>Tron Wallet</option>
+            </select>
+          </label>
+          <label>Business name <input id="m-name" class="token-input" maxlength="60" placeholder="Your business name" required /></label>
+          <div class="demo-row">
+            <label>Receive on chain
+              <select id="m-chain" class="token-input"><option>Meta Earth</option><option>Arbitrum</option><option>Ethereum</option><option>Tron</option></select>
+            </label>
+            <label>Receive coin/token
+              <select id="m-asset" class="token-input"><option>MEC</option><option>ETH</option><option>USDC</option><option>USDT</option><option>kUSD</option><option>TRX</option></select>
+            </label>
+          </div>
+          <label>Payout wallet (merchant receives here)
+            <input id="m-wallet" class="token-input" placeholder="0x... / Tron address" required />
+          </label>
+          <label>Webhook URL (optional)
+            <input id="m-webhook" class="token-input" placeholder="https://merchant.example/webhooks/kare" />
+          </label>
+          <button class="button dark wide" id="merchant-save" type="submit">Save setup &rarr;</button>
+          <div class="status" id="merchant-status">No merchant setup yet.</div>
+        </form>
+      </section>
+
+      <section class="panel demo-panel">
+        <div class="panel-head"><div><span class="label">02 / ORDER</span><h2>Create payment request.</h2></div><span class="demo-number">02</span></div>
+        <p>Customer pays from a source chain. Merchant receives on the selected payout chain/coin.</p>
+        <form id="order-form" class="demo-form">
+          <label>Product / reason <input id="o-product" class="token-input" maxlength="80" placeholder="Order #1043" required /></label>
+          <div class="demo-row">
+            <label>Amount <input id="o-amount" class="token-input" type="number" min="0.000001" step="0.000001" value="1" required /></label>
+            <label>Source chain
+              <select id="o-source-chain" class="token-input"><option>Arbitrum</option><option>Ethereum</option><option>Tron</option><option>Meta Earth</option></select>
+            </label>
+          </div>
+          <div class="demo-row">
+            <label>Source coin/token
+              <select id="o-source-asset" class="token-input"><option>ETH</option><option>USDC</option><option>USDT</option><option>MEC</option><option>TRX</option></select>
+            </label>
+            <label>Order status
+              <input id="o-status" class="token-input" value="pending" readonly />
+            </label>
+          </div>
+          <button class="button dark wide" id="order-create" type="submit">Create order &rarr;</button>
+          <div class="status" id="order-status">No order yet.</div>
+        </form>
+      </section>
+
+      <section class="panel demo-panel">
+        <div class="panel-head"><div><span class="label">03 / QUOTE + VERIFY</span><h2>Verify and settle.</h2></div><span class="demo-number">03</span></div>
+        <p>Get solver quote, send test funds to the deposit address, then paste source tx hash.</p>
+        <div class="demo-form">
+          <button class="button dark wide" id="q-refresh" type="button">Get quote &rarr;</button>
+          <div class="quote-box"><span>SOLVER DEPOSIT ADDRESS</span><code id="q-deposit">-</code></div>
+          <div class="demo-line"><span>Customer pays</span><b id="q-pay">-</b></div>
+          <div class="demo-line"><span>Solver / network fee</span><b id="q-fee">-</b></div>
+          <div class="demo-line"><span>Merchant receives</span><b id="q-receive">-</b></div>
+          <p class="small-print" id="q-note">No quote yet.</p>
+          <label>Source deposit tx hash
+            <input id="source-tx" class="token-input" placeholder="0x... (EVM) or Tron tx id" />
+          </label>
+          <button class="button accent wide" id="q-confirm" type="button">Verify deposit &amp; settle &rarr;</button>
+          <p class="small-print">Source deposit is verified by RPC. Settlement is auto-sent only when the payout relayer for the selected chain/asset is configured.</p>
+          <div class="demo-terminal" style="margin-top:10px"><span>SETUP STATUS</span><strong id="setup-needed">Checking...</strong><small id="setup-needed-detail">For ME auto payout set KARE_RELAYER_PRIVATE_KEY and restart.</small></div>
+          <div class="status" id="q-status">No quote yet.</div>
+        </div>
+      </section>
+
+      <section class="panel demo-panel demo-webhook">
+        <div class="panel-head"><div><span class="label">04 / WEBHOOK + STATUS</span><h2>Merchant confirmation.</h2></div><span class="demo-number">04</span></div>
+        <p>When payment is confirmed, Kare emits a signed <code>order.paid</code> webhook.</p>
+        <div class="demo-form" style="margin-top:10px">
+          <label>ME testnet transaction hash (optional)
+            <input id="me-tx" class="token-input" placeholder="0x..." />
+          </label>
+          <button class="button dark wide" id="me-verify" type="button">Verify ME transaction &rarr;</button>
+          <p class="small-print">Verifies transaction success on ME testnet RPC.</p>
+        </div>
+        <div class="demo-terminal"><span>STATUS</span><strong id="w-status">Waiting for confirmation.</strong><code id="w-event"></code><small id="w-detail">Webhook signature is verified with HMAC-SHA256.</small></div>
+      </section>
+    </div>
+  </main>`;
+}
+
+export function setupDemo(){
+  const state = {merchant:null, order:null, config:null};
+  const show=(id,ok,msg)=>{ const n=$(id); if(!n) return; n.className='status '+(ok?'ok':'err'); n.textContent=msg; };
+  const set=(id,v)=>{ const n=$(id); if(n) n.textContent=v; };
+  const api=async(path,body)=>{
+    const r=await fetch(path,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+    const t=await r.text(); let d; try{d=JSON.parse(t);}catch{d={error:t||'Bad response'}};
+    if(!r.ok) throw Object.assign(new Error(d.error||('HTTP '+r.status)), d);
+    return d;
+  };
+
+  function renderOrder(){
+    const o=state.order; if(!o) return;
+    set('o-status', o.status);
+    set('w-status', o.status.toUpperCase());
+    if(o.lastWebhook) set('w-event', JSON.stringify(o.lastWebhook, null, 2));
+  }
+
+  async function loadConfig(){
+    try{
+      const cfg = await api('/api/config');
+      state.config = cfg;
+      const mode = `Mode: ${cfg.mode}. Relayer: ${cfg.relayer||'not configured'} | deposit: ${cfg.depositAddress||'not configured'}`;
+      // setup note
+      const setup = [];
+      if(!cfg.depositAddress) setup.push('Missing solver deposit address.');
+      if(!cfg.relayer) setup.push('Automatic payout relayer not configured.');
+      const sn=document.getElementById('setup-needed'); const sd=document.getElementById('setup-needed-detail');
+      if(sn) sn.textContent = setup.length ? ('Action needed: ' + setup.join(' ')) : 'Solver ready (ME auto payout available when selected).';
+      if(sd && !setup.length) sd.textContent = `Supported source chains: ${(cfg.sourceChains||[]).join(', ')}. Merchant receives on selected payout chain/asset.`;
+      return cfg;
+    }catch(e){
+      set('setup-needed','Demo server not reachable.'); set('setup-needed-detail','Start with: npm run demo');
+    }
+  }
+
+  async function loadOrder(id){
+    const r = await api('/api/orders/'+encodeURIComponent(id));
+    state.order = r.order;
+    renderOrder();
+    return r.order;
+  }
+
+  $('merchant-form').addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    try{
+      $('merchant-save').disabled=true;
+      const r = await api('/api/merchant/setup', {
+        login: $('m-login').value, name: $('m-name').value.trim(),
+        payoutChain: $('m-chain').value, payoutAsset: $('m-asset').value,
+        payoutWallet: $('m-wallet').value.trim(), webhookUrl: $('m-webhook').value.trim()
+      });
+      state.merchant = r.merchant;
+      show('merchant-status', true, `Saved: ${r.merchant.name}. Receives ${r.merchant.payoutAsset} on ${r.merchant.payoutChain}.`);
+    }catch(err){ show('merchant-status', false, err.message); }
+    finally{ $('merchant-save').disabled=false; }
+  });
+
+  $('order-form').addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    if(!state.merchant) return show('order-status', false, 'Save merchant setup first.');
+    try{
+      $('order-create').disabled=true;
+      const r = await api('/api/orders', { merchantId: state.merchant.id, product: $('o-product').value.trim(), amount: $('o-amount').value });
+      state.order = r.order;
+      renderOrder();
+      show('order-status', true, `Order created: ${r.order.id}`);
+      history.replaceState(null,'',`#/demo?order=${encodeURIComponent(r.order.id)}`);
+    }catch(err){ show('order-status', false, err.message); }
+    finally{ $('order-create').disabled=false; }
+  });
+
+  $('q-refresh').addEventListener('click', async ()=>{
+    if(!state.order) return show('q-status', false, 'Create an order first.');
+    try{
+      $('q-refresh').disabled=true;
+      const r = await api('/api/quote', { orderId: state.order.id, fromChain: $('o-source-chain').value, fromAsset: $('o-source-asset').value });
+      state.order = await loadOrder(state.order.id);
+      const q=r.quote||{};
+      set('q-deposit', q.depositAddress || '-');
+      set('q-pay', q.amountIn ? `${q.amountIn} ${q.fromAsset} (${q.fromChain})` : '-');
+      set('q-fee', q.solverFee ? `${q.solverFee} ${q.solverFeeAsset||''}` : '0');
+      set('q-receive', `${r.merchantReceives.amount} ${r.merchantReceives.asset} (${r.merchantReceives.chain})`);
+      set('q-note', `${q.label||q.provider||'Quote'}. ${q.notice||''} ${q.depositAddressNote||''}`.trim());
+      show('q-status', true, `Quote ready (${r.mode}).`);
+    }catch(err){ show('q-status', false, err.message); }
+    finally{ $('q-refresh').disabled=false; }
+  });
+
+  $('q-confirm').addEventListener('click', async ()=>{
+    if(!state.order) return show('q-status', false, 'Create an order first.');
+    const sourceTxHash = ($('source-tx')?.value||'').trim();
+    try{
+      $('q-confirm').disabled=true;
+      set('q-status','Verifying source deposit / processing settlement...');
+      const r = await api('/api/orders/confirm',{orderId:state.order.id,sourceTxHash});
+      if(r && r.ok===false){
+        state.order = r.order || state.order;
+        renderOrder();
+        show('q-status', r.fill?.status==='SUCCESS', (r.notice || r.error || 'Pending') + (r.fill?.status?` [${r.fill.status}]`:'') + (r.reason?` ${r.reason}`:''));
+        set('w-event', JSON.stringify({sourceProof:r.sourceProof,fill:r.fill,error:r.error,reason:r.reason} , null, 2));
+        return;
+      }
+      state.order = r.order;
+      renderOrder();
+      show('q-status', true, `Confirmed. ${r.fill?.status||'paid'}`);
+      set('w-event', JSON.stringify(r.webhook || r.fill || {}, null, 2));
+      set('w-detail', r.fill?.status==='SUCCESS' ? `Payout tx: ${r.fill?.payout?.txHash||'-'}` : (r.fill?.note || 'Webhook emitted.'));
+    }catch(err){ show('q-status', false, err.message + (err.reason? ' '+err.reason:'')); }
+    finally{ $('q-confirm').disabled=false; }
+  });
+
+  $('me-verify').addEventListener('click', async ()=>{
+    if(!state.order) return show('q-status',false,'Create/load an order first.');
+    const txHash=$('me-tx').value.trim();
+    try{
+      $('me-verify').disabled=true; set('q-status','Verifying ME testnet tx via RPC...');
+      const r = await api('/api/orders/verify-me-tx',{orderId:state.order.id,txHash});
+      state.order = r.order; renderOrder();
+      show('q-status', true, 'ME tx verified and webhook emitted.');
+      set('w-event', JSON.stringify(r.webhook || r.verification || {}, null, 2));
+      set('w-detail', `ME tx verified: ${r.verification?.txHash||txHash}`);
+    }catch(err){ show('q-status',false,err.message + (err.reason? ' '+err.reason:'')); }
+    finally{ $('me-verify').disabled=false; }
+  });
+
+  loadConfig();
+  const m = location.hash.match(/order=([^&]+)/);
+  if(m){ loadOrder(decodeURIComponent(m[1])).then(()=>show('order-status',true,'Loaded order from link.')).catch(()=>{}); }
 }

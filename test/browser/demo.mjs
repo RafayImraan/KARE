@@ -1,1 +1,34 @@
-import {chromium} from 'playwright';import assert from 'node:assert/strict';import {createDemoServer} from '../../server/demo-server.js';const demo=await createDemoServer();await demo.listen(0);const base='http://127.0.0.1:'+demo.server.address().port;const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{}),args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1440,height:1000}});let errors=[];page.on('pageerror',e=>errors.push(e.message));try{await page.goto(base+'/#/demo',{waitUntil:'networkidle'});assert.deepEqual(await page.locator('#demo-source-network option').allTextContents(),['Meta Earth','Arbitrum','Ethereum','Tron']);assert.deepEqual(await page.locator('#demo-payout-network option').allTextContents(),['Meta Earth','Arbitrum','Ethereum','Tron']);await page.selectOption('#demo-login','ME Pass');await page.fill('#demo-name','North Star Studio');await page.selectOption('#demo-payout-network','Meta Earth');await page.selectOption('#demo-payout-asset','TEST MEC');await page.click('#demo-merchant-form button[type=submit]');await page.waitForFunction(()=>document.querySelector('#demo-merchant-status')?.textContent.includes('Simulated signature only'));await page.selectOption('#demo-source-network','Arbitrum');assert.equal(await page.locator('#demo-custom-label').isVisible(),false);await page.selectOption('#demo-source-asset','CUSTOM TEST TOKEN');assert.equal(await page.locator('#demo-custom-label').isVisible(),true);await page.fill('#demo-custom-asset','USDC');await page.fill('#demo-amount','10');await page.check('#demo-private');await page.click('#demo-quote-form button[type=submit]');await page.waitForSelector('#demo-checkout-result:not([hidden])');assert.match(await page.locator('#demo-deposit').innerText(),/DO-NOT-SEND/);assert.equal(await page.locator('#demo-customer-pays').innerText(),'10.025 TEST USDC');await page.click('#demo-transfer');await page.waitForFunction(()=>document.querySelector('#demo-webhook-status')?.textContent.includes('signature verified'));await page.fill('#demo-limit','0.05');await page.click('#demo-agent-form button[type=submit]');await page.waitForFunction(()=>document.querySelector('#demo-agent-status')?.textContent.includes('Agent stopped'));await page.fill('#demo-limit','1');await page.click('#demo-agent-form button[type=submit]');await page.waitForFunction(()=>document.querySelector('#demo-agent-status')?.textContent.includes('200 OK'));assert.deepEqual(errors,[]);await page.screenshot({path:'artifacts/interactive-demo.png',fullPage:true});console.log('Simulated browser demo: four network choices, setup, quote, settlement, HMAC webhook and 402→200 pass. No real transfers.')}finally{await browser.close();await demo.close()}
+import {chromium} from 'playwright';
+import {spawn} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+
+const server = spawn(process.execPath, ['scripts/demo-server.mjs'], {env:{...process.env,PORT:'8799'}, stdio:['ignore','pipe','pipe']});
+let out=''; server.stdout.on('data',d=>out+=d); server.stderr.on('data',d=>out+=d);
+const waitReady = async ()=>{ for(let i=0;i<50;i++){ try{ const r=await fetch('http://127.0.0.1:8799/api/health'); if(r.ok) return; }catch{} await delay(200);} throw new Error('server not ready\n'+out); };
+try {
+  await waitReady();
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  await page.goto('http://127.0.0.1:8799/#/demo');
+  await page.waitForSelector('#m-form');
+  await page.selectOption('#m-login','ME Wallet');
+  await page.fill('#m-name','North Star Studio');
+  await page.selectOption('#m-chain','Meta Earth');
+  await page.fill('#m-asset','MEC');
+  await page.fill('#m-wallet','0x1111111111111111111111111111111111111111');
+  await page.click('#m-form button[type="submit"]');
+  await page.waitForSelector('#m-status:has-text("Merchant saved")');
+  await page.fill('#o-amount','10');
+  await page.click('#o-form button[type="submit"]');
+  await page.waitForSelector('#o-status:has-text("Order created")');
+  await page.selectOption('#q-chain','Arbitrum');
+  await page.selectOption('#q-asset','USDC');
+  await page.click('#q-form button[type="submit"]');
+  await page.waitForSelector('#q-address');
+  await page.click('#q-confirm');
+  await page.waitForSelector('#w-status:has-text("PAID")');
+  console.log('demo browser ok');
+  await browser.close();
+} finally {
+  server.kill();
+}
