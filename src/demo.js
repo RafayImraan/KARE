@@ -4,21 +4,17 @@ const fmt=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:6});
 const $=id=>document.getElementById(id);
 
 export function demoMarkup(){
-  return `<main class="demo-main">
+  return `<main class="demo-main demo-simple">
     <a class="back" href="#/">&larr; Back</a>
-    <div class="demo-header">
-      <div>
-        <p class="kicker">KARE / DEMO</p>
-        <h1>One checkout.<br><em>Clear from start to finish.</em></h1>
-        <p>Set up merchant payout, create an order, verify the deposit, and confirm with a signed webhook.</p>
-      </div>
-      <div class="demo-badge"><span>&#9670;</span> TESTNET DEMO</div>
+    <div class="demo-head">
+      <p class="kicker">KARE DEMO</p>
+      <h1>Test payment flow</h1>
+      <p class="demo-sub">Create an order, verify the deposit, and confirm settlement.</p>
     </div>
-    <div class="demo-warning"><b>Test environment.</b> Use test networks and test assets only. Real payout happens only when the selected payout relayer is configured and funded.</div>
-    <div class="demo-grid">
-      <section class="panel demo-panel">
-        <div class="panel-head"><div><span class="label">01 / MERCHANT</span><h2>Set up your business.</h2></div><span class="demo-number">01</span></div>
-        <p>Choose sign-in and where you want to receive settlement.</p>
+
+    <div class="demo-grid demo-grid-simple">
+      <section class="panel demo-card">
+        <h2 class="demo-card-title"><span>1</span> Merchant setup</h2>
         <form id="merchant-form" class="demo-form">
           <label>Sign-in
             <select id="m-login" class="token-input">
@@ -28,7 +24,7 @@ export function demoMarkup(){
               <option>Tron Wallet</option>
             </select>
           </label>
-          <label>Business name <input id="m-name" class="token-input" maxlength="60" placeholder="Your business name" required /></label>
+          <label>Business name <input id="m-name" class="token-input" maxlength="60" placeholder="Business name" required /></label>
           <div class="demo-row">
             <label>Receive on chain
               <select id="m-chain" class="token-input"><option>Meta Earth</option><option>Arbitrum</option><option>Ethereum</option><option>Tron</option></select>
@@ -37,72 +33,73 @@ export function demoMarkup(){
               <select id="m-asset" class="token-input"><option>MEC</option><option>ETH</option><option>USDC</option><option>USDT</option><option>kUSD</option><option>TRX</option></select>
             </label>
           </div>
-          <label>Payout wallet (merchant receives here)
+          <label>Payout wallet
             <input id="m-wallet" class="token-input" placeholder="0x... / Tron address" required />
           </label>
-          <label>Webhook URL (optional)
-            <input id="m-webhook" class="token-input" placeholder="https://merchant.example/webhooks/kare" />
+          <label>Webhook URL <span class="muted">(optional)</span>
+            <input id="m-webhook" class="token-input" placeholder="https://..." />
           </label>
-          <button class="button dark wide" id="merchant-save" type="submit">Save setup &rarr;</button>
-          <div class="status" id="merchant-status">No merchant setup yet.</div>
+          <button class="button dark wide" id="merchant-save" type="submit">Save setup</button>
+          <div class="status" id="merchant-status">Not saved.</div>
         </form>
       </section>
 
-      <section class="panel demo-panel">
-        <div class="panel-head"><div><span class="label">02 / ORDER</span><h2>Create payment request.</h2></div><span class="demo-number">02</span></div>
-        <p>Customer pays from a source chain. Merchant receives on the selected payout chain/coin.</p>
+      <section class="panel demo-card">
+        <h2 class="demo-card-title"><span>2</span> Create order</h2>
         <form id="order-form" class="demo-form">
           <label>Product / reason <input id="o-product" class="token-input" maxlength="80" placeholder="Order #1043" required /></label>
           <div class="demo-row">
             <label>Amount <input id="o-amount" class="token-input" type="number" min="0.000001" step="0.000001" value="1" required /></label>
-            <label>Source chain
-              <select id="o-source-chain" class="token-input"><option>Arbitrum</option><option>Ethereum</option><option>Tron</option><option>Meta Earth</option></select>
-            </label>
+            <label>Status <input id="o-status" class="token-input" value="pending" readonly /></label>
           </div>
           <div class="demo-row">
-            <label>Source coin/token
+            <label>Customer pays on
+              <select id="o-source-chain" class="token-input"><option>Arbitrum</option><option>Ethereum</option><option>Tron</option><option>Meta Earth</option></select>
+            </label>
+            <label>Customer pays with
               <select id="o-source-asset" class="token-input"><option>ETH</option><option>USDC</option><option>USDT</option><option>MEC</option><option>TRX</option></select>
             </label>
-            <label>Order status
-              <input id="o-status" class="token-input" value="pending" readonly />
-            </label>
           </div>
-          <button class="button dark wide" id="order-create" type="submit">Create order &rarr;</button>
+          <button class="button dark wide" id="order-create" type="submit">Create order</button>
           <div class="status" id="order-status">No order yet.</div>
         </form>
       </section>
 
-      <section class="panel demo-panel">
-        <div class="panel-head"><div><span class="label">03 / QUOTE + VERIFY</span><h2>Verify and settle.</h2></div><span class="demo-number">03</span></div>
-        <p>Get solver quote, send test funds to the deposit address, then paste source tx hash.</p>
+      <section class="panel demo-card">
+        <h2 class="demo-card-title"><span>3</span> Quote &amp; settlement</h2>
         <div class="demo-form">
-          <button class="button dark wide" id="q-refresh" type="button">Get quote &rarr;</button>
-          <div class="quote-box"><span>SOLVER DEPOSIT ADDRESS</span><code id="q-deposit">-</code></div>
-          <div class="demo-line"><span>Customer pays</span><b id="q-pay">-</b></div>
-          <div class="demo-line"><span>Solver / network fee</span><b id="q-fee">-</b></div>
-          <div class="demo-line"><span>Merchant receives</span><b id="q-receive">-</b></div>
-          <p class="small-print" id="q-note">No quote yet.</p>
-          <label>Source deposit tx hash
-            <input id="source-tx" class="token-input" placeholder="0x... (EVM) or Tron tx id" />
+          <button class="button dark wide" id="q-refresh" type="button">Get quote</button>
+          <div class="quote-box"><span>DEPOSIT ADDRESS</span><code id="q-deposit">-</code></div>
+          <div class="demo-summary">
+            <div class="demo-line"><span>Customer pays</span><b id="q-pay">-</b></div>
+            <div class="demo-line"><span>Fee</span><b id="q-fee">-</b></div>
+            <div class="demo-line"><span>Merchant receives</span><b id="q-receive">-</b></div>
+          </div>
+          <p class="small-print" id="q-note">Get a quote to see deposit details.</p>
+          <label>Source tx hash
+            <input id="source-tx" class="token-input" placeholder="0x... / Tron tx id" />
           </label>
-          <button class="button accent wide" id="q-confirm" type="button">Verify deposit &amp; settle &rarr;</button>
-          <p class="small-print">Source deposit is verified by RPC. Settlement is auto-sent only when the payout relayer for the selected chain/asset is configured.</p>
-          <div class="demo-terminal" style="margin-top:10px"><span>SETUP STATUS</span><strong id="setup-needed">Checking...</strong><small id="setup-needed-detail">For ME auto payout set KARE_RELAYER_PRIVATE_KEY and restart.</small></div>
-          <div class="status" id="q-status">No quote yet.</div>
+          <button class="button accent wide" id="q-confirm" type="button">Verify &amp; settle</button>
+          <div class="status" id="q-status">Waiting for quote.</div>
+          <div class="demo-note" id="setup-needed">Checking setup...</div>
+          <div class="small-print" id="setup-needed-detail"></div>
         </div>
       </section>
 
-      <section class="panel demo-panel demo-webhook">
-        <div class="panel-head"><div><span class="label">04 / WEBHOOK + STATUS</span><h2>Merchant confirmation.</h2></div><span class="demo-number">04</span></div>
-        <p>When payment is confirmed, Kare emits a signed <code>order.paid</code> webhook.</p>
-        <div class="demo-form" style="margin-top:10px">
-          <label>ME testnet transaction hash (optional)
+      <section class="panel demo-card">
+        <h2 class="demo-card-title"><span>4</span> Confirmation</h2>
+        <div class="demo-form">
+          <label>ME tx hash <span class="muted">(optional)</span>
             <input id="me-tx" class="token-input" placeholder="0x..." />
           </label>
-          <button class="button dark wide" id="me-verify" type="button">Verify ME transaction &rarr;</button>
-          <p class="small-print">Verifies transaction success on ME testnet RPC.</p>
+          <button class="button dark wide" id="me-verify" type="button">Verify ME tx</button>
+          <div class="demo-terminal demo-terminal-light">
+            <span>STATUS</span>
+            <strong id="w-status">Waiting for confirmation.</strong>
+            <code id="w-event"></code>
+            <small id="w-detail">Signed webhook is emitted after confirmation.</small>
+          </div>
         </div>
-        <div class="demo-terminal"><span>STATUS</span><strong id="w-status">Waiting for confirmation.</strong><code id="w-event"></code><small id="w-detail">Webhook signature is verified with HMAC-SHA256.</small></div>
       </section>
     </div>
   </main>`;
@@ -130,14 +127,12 @@ export function setupDemo(){
     try{
       const cfg = await api('/api/config');
       state.config = cfg;
-      const mode = `Mode: ${cfg.mode}. Relayer: ${cfg.relayer||'not configured'} | deposit: ${cfg.depositAddress||'not configured'}`;
-      // setup note
       const setup = [];
-      if(!cfg.depositAddress) setup.push('Missing solver deposit address.');
-      if(!cfg.relayer) setup.push('Automatic payout relayer not configured.');
+      if(!cfg.depositAddress) setup.push('Deposit address not configured.');
+      if(!cfg.relayer) setup.push('Auto payout not configured.');
       const sn=document.getElementById('setup-needed'); const sd=document.getElementById('setup-needed-detail');
-      if(sn) sn.textContent = setup.length ? ('Action needed: ' + setup.join(' ')) : 'Solver ready (ME auto payout available when selected).';
-      if(sd && !setup.length) sd.textContent = `Supported source chains: ${(cfg.sourceChains||[]).join(', ')}. Merchant receives on selected payout chain/asset.`;
+      if(sn) sn.textContent = setup.length ? setup.join(' ') : 'Solver ready.';
+      if(sd) sd.textContent = setup.length ? 'For ME payout set KARE_RELAYER_PRIVATE_KEY and restart.' : `Mode: ${cfg.mode}.`;
       return cfg;
     }catch(e){
       set('setup-needed','Demo server not reachable.'); set('setup-needed-detail','Start with: npm run demo');
@@ -161,7 +156,7 @@ export function setupDemo(){
         payoutWallet: $('m-wallet').value.trim(), webhookUrl: $('m-webhook').value.trim()
       });
       state.merchant = r.merchant;
-      show('merchant-status', true, `Saved: ${r.merchant.name}. Receives ${r.merchant.payoutAsset} on ${r.merchant.payoutChain}.`);
+      show('merchant-status', true, `Saved. Receives ${r.merchant.payoutAsset} on ${r.merchant.payoutChain}.`);
     }catch(err){ show('merchant-status', false, err.message); }
     finally{ $('merchant-save').disabled=false; }
   });
@@ -191,8 +186,8 @@ export function setupDemo(){
       set('q-pay', q.amountIn ? `${q.amountIn} ${q.fromAsset} (${q.fromChain})` : '-');
       set('q-fee', q.solverFee ? `${q.solverFee} ${q.solverFeeAsset||''}` : '0');
       set('q-receive', `${r.merchantReceives.amount} ${r.merchantReceives.asset} (${r.merchantReceives.chain})`);
-      set('q-note', `${q.label||q.provider||'Quote'}. ${q.notice||''} ${q.depositAddressNote||''}`.trim());
-      show('q-status', true, `Quote ready (${r.mode}).`);
+      set('q-note', `${q.notice||''}`.trim() || 'Quote ready.');
+      show('q-status', true, 'Quote ready.');
     }catch(err){ show('q-status', false, err.message); }
     finally{ $('q-refresh').disabled=false; }
   });
@@ -202,7 +197,7 @@ export function setupDemo(){
     const sourceTxHash = ($('source-tx')?.value||'').trim();
     try{
       $('q-confirm').disabled=true;
-      set('q-status','Verifying source deposit / processing settlement...');
+      set('q-status','Verifying...');
       const r = await api('/api/orders/confirm',{orderId:state.order.id,sourceTxHash});
       if(r && r.ok===false){
         state.order = r.order || state.order;
@@ -224,10 +219,10 @@ export function setupDemo(){
     if(!state.order) return show('q-status',false,'Create/load an order first.');
     const txHash=$('me-tx').value.trim();
     try{
-      $('me-verify').disabled=true; set('q-status','Verifying ME testnet tx via RPC...');
+      $('me-verify').disabled=true; set('q-status','Verifying ME tx...');
       const r = await api('/api/orders/verify-me-tx',{orderId:state.order.id,txHash});
       state.order = r.order; renderOrder();
-      show('q-status', true, 'ME tx verified and webhook emitted.');
+      show('q-status', true, 'ME tx verified.');
       set('w-event', JSON.stringify(r.webhook || r.verification || {}, null, 2));
       set('w-detail', `ME tx verified: ${r.verification?.txHash||txHash}`);
     }catch(err){ show('q-status',false,err.message + (err.reason? ' '+err.reason:'')); }
