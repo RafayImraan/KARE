@@ -1,6 +1,0 @@
-import {JsonRpcProvider} from 'ethers';import {createVerifier} from '../server/verifier.js';import {createCurlRpc} from '../server/curl-rpc.js';import {createWebhookWorker} from '../server/webhook-worker.js';
-try{
- const rpc=process.env.KARE_RPC_URL||'https://beta-hub-8545.explorer-testnet.me';const provider=process.env.KARE_RPC_TRANSPORT==='curl'?createCurlRpc(rpc):new JsonRpcProvider(rpc,undefined,{batchMaxCount:1});
- const worker=await createWebhookWorker({orderDir:process.env.KARE_ORDER_DIR,stateDir:process.env.KARE_WEBHOOK_STATE_DIR,destination:process.env.KARE_WEBHOOK_URL,secret:process.env.KARE_WEBHOOK_SECRET,intervalMs:Number(process.env.KARE_POLL_INTERVAL_MS||30000),verifyForOrder:o=>createVerifier({provider,contractAddress:o.contract,merchantAddress:o.merchant,genesisHash:'0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a',confirmations:Number(process.env.KARE_CONFIRMATIONS||3)}),log:x=>console.log(JSON.stringify(x))});
- worker.start();console.log('Kare testnet webhook worker running; one process per state directory.');let stopping=false;async function stop(){if(stopping)return;stopping=true;await worker.close();provider.destroy?.();process.exit(0)}process.on('SIGINT',stop);process.on('SIGTERM',stop);
-}catch(e){console.error('Worker failed:',e.message);process.exitCode=1}

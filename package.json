@@ -8,10 +8,10 @@
     "build": "npm run compile && vite build",
     "test": "node --test test/*.test.js",
     "compile": "node scripts/compile.mjs",
-    "verify:testnet": "node scripts/verify-me.mjs",
     "server": "node server/index.js",
     "test:browser": "node test/browser/checkout.mjs && node test/browser/email.mjs && node test/browser/web3.mjs && node test/browser/solana-auth.mjs",
     "demo": "npm run build && node scripts/demo-server.mjs",
+    "demo:video": "npm run build && node scripts/record-demo-video.mjs",
     "test:demo-browser": "node test/browser/demo.mjs",
     "test:x402-browser": "node test/browser/x402-testnet.mjs"
   },
