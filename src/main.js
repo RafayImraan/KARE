@@ -326,7 +326,10 @@ async function createGatewayRequest(e){
     const orderData=orderCt.includes('application/json')?await orderRes.json():{};
     if(!orderRes.ok) throw Error(orderData.error||'Order creation failed. Please refresh and try again.');
     const order=orderData.order; const url=new URL(location.href); url.hash='/pay/g/'+order.id;
-    try{addGatewayHistory(localStorage,{id:order.id,product,amount,receiveChain:payoutChain,receiveAsset:payoutAsset,createdAt:order.createdAt})}catch{}
+    try{
+      addGatewayHistory(localStorage,{id:order.id,product,amount,receiveChain:payoutChain,receiveAsset:payoutAsset,createdAt:order.createdAt});
+      localStorage.setItem('kare.gateway.order.'+order.id, JSON.stringify({order:{...order, merchant:{id:merchantId,name,payoutChain,payoutAsset,payoutWallet,logo:(readProfile(localStorage,location.origin)?.logo||'')}}, assets:{'Meta Earth':['MEC','USDT','USDC'],Arbitrum:['USDC','ETH','USDT'],Ethereum:['ETH','USDC','USDT'],Tron:['USDT','TRX'],Base:['ETH','USDC','USDT'],Optimism:['ETH','USDC','USDT'],Polygon:['POL','USDC','USDT'],'BNB Chain':['BNB','USDC','USDT'],Avalanche:['AVAX','USDC','USDT'],Solana:['SOL','USDC','USDT'],Bitcoin:['BTC'],TON:['TON','USDT']}, sourceChains:['Meta Earth','Arbitrum','Ethereum','Tron','Base','Optimism','Polygon','BNB Chain','Avalanche','Solana','Bitcoin','TON']}));
+    }catch{}
     msg.innerHTML='';
     const box=document.createElement('div'); box.className='success-card';
     const title=document.createElement('strong'); title.textContent='Payment link ready';
@@ -407,11 +410,18 @@ async function payGatewayPage(orderId){
   const target=document.querySelector('#gpay-content');
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   try{
-    let res=await fetch('/api/order?id='+encodeURIComponent(orderId));
-    let ct=(res.headers.get('content-type')||'');
-    if(!ct.includes('application/json')){ res = await fetch('/api/orders/'+encodeURIComponent(orderId)); ct=(res.headers.get('content-type')||''); }
-    const data=ct.includes('application/json') ? await res.json() : {error:'Order API unavailable. Please refresh in a moment.'};
-    if(!res.ok) throw Error(data.error||'Order not found.');
+    let data=null; let res=null;
+    try{
+      res=await fetch('/api/order?id='+encodeURIComponent(orderId));
+      let ct=(res.headers.get('content-type')||'');
+      if(!ct.includes('application/json')){ res = await fetch('/api/orders/'+encodeURIComponent(orderId)); ct=(res.headers.get('content-type')||''); }
+      if(ct.includes('application/json')) data = await res.json();
+    }catch{}
+    if((!res || !res.ok || !data) && localStorage.getItem('kare.gateway.order.'+orderId)){
+      try{ data = JSON.parse(localStorage.getItem('kare.gateway.order.'+orderId)); res = {ok:true}; }catch{}
+    }
+    if(!data) throw Error('Order API unavailable. Please refresh in a moment.');
+    if(res && !res.ok) throw Error(data.error||'Order not found.');
     const o=data.order, m=o.merchant||{}, assets=data.assets||{};
     const chains=data.sourceChains||['Meta Earth','Arbitrum','Ethereum','Tron'];
     const chainOpts=chains.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
