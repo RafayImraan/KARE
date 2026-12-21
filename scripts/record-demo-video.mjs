@@ -187,7 +187,7 @@ try {
   await caption('How it works: the customer pays on a source chain, Kare shows the route and quote, the solver verifies the source deposit, then the merchant receives settlement in their chosen payout chain and coin. 0% Kare gateway fee.');
   await page.waitForTimeout(6500);
   await scrollToElement('#principles', { offset: 90, duration: 900 });
-  await beat('Main demo case in this video: the customer pays USDC on Arbitrum, but the merchant receives MEC on Meta Earth. This cross-chain choice is the main product value of Kare.', 6500);
+  await beat('Main demo case: merchant setup is receive on Meta Earth (MEC). Customer pays on Arbitrum (USDC). Kare solver routes the cross-chain payment so the merchant receives on ME.', 7000);
 
   // Scene 2: Open demo
   await caption('Opening the Kare demo workspace.');
@@ -197,27 +197,27 @@ try {
   await page.waitForSelector('#merchant-form');
   await beat('This is the Kare solver demo: merchant setup, order creation, quote, source verification, and a signed webhook - all in one page.', 4500);
 
-  // Scene 3: Merchant setup (choose receive preference)
+  // Scene 3: Merchant setup (merchant only sets receive preference)
   await humanSelect('#m-login', 'ME Wallet');
   await humanType('#m-name', 'North Star Studio', { delay: 65, offset: 140 });
   await humanSelect('#m-chain', 'Meta Earth');
   await humanSelect('#m-asset', 'MEC');
   await humanType('#m-wallet', DEMO_WALLET, { delay: 35, offset: 170 });
-  await beat('Merchant setup: business name is North Star Studio. Receive chain = Meta Earth, receive coin = MEC. This means even if the customer pays on another chain, the merchant wants MEC on Meta Earth.', 7200);
+  await beat('Merchant setup is simple: the merchant only chooses where to receive payment. Receive chain = Meta Earth, receive coin = MEC. The merchant does not need to create an Arbitrum order.', 7600);
   await humanClick('#merchant-save');
   await page.waitForFunction(() => document.querySelector('#merchant-status').textContent.includes('Saved. Receives'));
-  await beat('Setup saved. The merchant payout preference is locked: Meta Earth + MEC. Now we create a cross-chain order.', 5200);
+  await beat('Setup saved. Merchant preference is fixed: receive MEC on Meta Earth. No matter which supported chain/coin the customer pays with, Kare handles the cross-chain swap.', 6200);
 
-  // Scene 4: Cross-chain order (Arbitrum USDC -> Meta Earth MEC)
+  // Scene 4: Order + customer chooses Arbitrum (solver routes cross-chain)
   await scrollToElement('#order-form', { offset: 90 });
   await humanType('#o-product', 'Order #2041', { delay: 75, offset: 130 });
   await humanType('#o-amount', '0.01', { delay: 110, offset: 130 });
   await humanSelect('#o-source-chain', 'Arbitrum');
   await humanSelect('#o-source-asset', 'USDC');
-  await beat('Main cross-chain case: Order #2041, amount 0.01. The customer will pay on Arbitrum using USDC, but the merchant will still receive MEC on Meta Earth.', 7200);
+  await beat('Now the payment side: the customer chooses to pay on Arbitrum with USDC. The merchant did not set up Arbitrum - the merchant only asked to receive MEC on Meta Earth.', 7600);
   await humanClick('#order-create');
   await page.waitForFunction(() => document.querySelector('#order-status').textContent.includes('Order created'));
-  await beat('Order created. The source side is Arbitrum/USDC and the payout side is Meta Earth/MEC. This cross-chain choice is the core Kare feature.', 5500);
+  await beat('Order created. Customer pays Arbitrum/USDC, merchant receives Meta Earth/MEC. Kare solver/relayer will bridge this cross-chain after verification.', 6000);
 
   // Scene 5: Quote
   await humanClick('#q-refresh');
@@ -228,12 +228,12 @@ try {
   const quoteText = await page.locator('#q-status').textContent();
   if (quoteText.includes('Quote ready')) {
     await scrollToElement('.quote-box', { offset: 120 });
-    await beat('Quote ready. The deposit address is on the Arbitrum side. The customer sends USDC on Arbitrum, and after routing the merchant receives MEC on Meta Earth. Kare gateway fee is 0%.', 8500);
+    await beat('Quote ready. Deposit address is on Arbitrum (customer side). Customer pays USDC on Arbitrum; Kare routes it cross-chain so the merchant receives MEC on Meta Earth. 0% Kare gateway fee.', 9000);
     await scrollToElement('#q-confirm', { offset: 140 });
-    await beat('Now click Verify & settle. Important: Kare does not show a fake paid status without real source deposit proof.', 4500);
+    await beat('Now Verify & settle. Kare will not fake success: the Arbitrum deposit must be verified before any ME payout is sent.', 4800);
     await humanClick('#q-confirm');
     await page.waitForFunction(() => document.querySelector('#q-status').textContent.includes('source chain deposit tx hash'));
-    await beat('The solver asks for the source transaction hash. The Arbitrum deposit must be verified first; only then can a funded relayer send the ME testnet payout to the merchant. This keeps cross-chain settlement honest.', 9200);
+    await beat('Solver asks for the Arbitrum source tx hash. After real deposit verification, the funded relayer sends payout to the merchant on Meta Earth. That is the cross-chain swap/settlement flow.', 9200);
   } else {
     await scrollToElement('.quote-box', { offset: 120 });
     await beat('A cross-chain quote needs a solver deposit address/configuration. Kare does not show a fake route or fake success, so it returns a clear error instead.', 7000);
@@ -261,7 +261,7 @@ try {
   await page.waitForTimeout(300);
   await humanClick('header a.brand', { scroll: false, settle: 0 });
   await page.waitForSelector('.hero');
-  await beat('Kare summary: the merchant chooses the receive chain and coin, and the customer pays from a different chain and coin. Demo proof: Arbitrum USDC to Meta Earth MEC. 0% gateway fee, no fake settlement.', 9000);
+  await beat('Kare summary: merchant only sets receive preference (Meta Earth/MEC). Customer pays from any supported chain like Arbitrum. Kare solver verifies and routes cross-chain. 0% gateway fee, no fake settlement.', 9500);
 
   await mkdir('artifacts/capture', { recursive: true });
   const outMp4 = 'artifacts/capture/kare-demo-walkthrough.mp4';
