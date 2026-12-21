@@ -164,9 +164,10 @@ export function createDemoApi(env = process.env) {
       });
     }
 
-    if (pathname.startsWith('/api/orders/') && method === 'GET') {
-      const id = pathname.split('/')[3];
+    if (((pathname.startsWith('/api/orders/') && method === 'GET') || (pathname === '/api/order' && method === 'GET'))) {
+      const id = pathname.startsWith('/api/orders/') ? pathname.split('/')[3] : (new URL('http://x' + (pathname.includes('?') ? pathname : pathname)).searchParams.get('id') || '');
       return withState(async state => {
+        const oid = id || (state.orders.keys().next().value || '');
         const o = state.orders.get(id);
         if (!o) return ok(404, { error: 'Order not found.' });
         const m = state.merchants.get(o.merchantId) || {};
