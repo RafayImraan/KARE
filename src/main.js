@@ -183,7 +183,11 @@ function appPage(){app.innerHTML=shell(`<main class="app-main app-simple">
     </section>
   </div>
 </details>
-</main>`);setupWalletChoices();document.querySelector('#connect').onclick=connect;document.querySelector('#profile-form').onsubmit=saveMerchantProfile;document.querySelector('#sync-merchant-account').onclick=syncMerchantAccount;document.querySelector('#load-account-orders').onclick=loadAccountOrders;loadMerchantProfile();setupEmailPanel();setupWeb3Panel();document.querySelector('#check-me-pass').onclick=checkMePass;
+</main>`);setupWalletChoices();
+const on=(id,ev,fn)=>{const el=document.querySelector(id); if(el) el[ev]=fn;};
+on('#connect','onclick',connect); on('#profile-form','onsubmit',saveMerchantProfile); on('#sync-merchant-account','onclick',syncMerchantAccount); on('#load-account-orders','onclick',loadAccountOrders);
+loadMerchantProfile(); setupEmailPanel(); setupWeb3Panel();
+on('#check-me-pass','onclick',checkMePass);
 const gForm=document.querySelector('#gateway-form');
 if(gForm){
   const gAssets={ 'Meta Earth':['MEC','USDT','USDC'], Arbitrum:['USDC','ETH','USDT'], Ethereum:['ETH','USDC','USDT'], Tron:['USDT','TRX'], Base:['ETH','USDC','USDT'], Optimism:['ETH','USDC','USDT'], Polygon:['POL','USDC','USDT'], 'BNB Chain':['BNB','USDC','USDT'], Avalanche:['AVAX','USDC','USDT'], Solana:['SOL','USDC','USDT'], Bitcoin:['BTC'], TON:['TON','USDT'] };
@@ -193,9 +197,8 @@ if(gForm){
   const setGAssets=()=>{const list=gAssets[gChain.value]||['USDC','USDT','ETH']; gAsset.replaceChildren(...list.map(a=>{const o=document.createElement('option');o.value=o.textContent=a;return o;})); gUnit.textContent=gAsset.value||'';};
   gChain.onchange=setGAssets; gAsset.onchange=()=>{gUnit.textContent=gAsset.value||'';}; setGAssets();
   const gWallet=document.querySelector('#g-wallet'); if(account && !gWallet.value) gWallet.value=account;
-  document.querySelector('#g-use-wallet').onclick=()=>{if(account)document.querySelector('#g-wallet').value=account; else {const m=document.querySelector('#g-message'); if(m) m.textContent='Connect an EVM wallet first, or paste your receive address.';}};
-  const gVerify=document.querySelector('#g-verify-wallet');
-  if(gVerify) gVerify.onclick=async()=>{
+  on('#g-use-wallet','onclick',()=>{if(account)document.querySelector('#g-wallet').value=account; else {const m=document.querySelector('#g-message'); if(m) m.textContent='Connect an EVM wallet first, or paste your receive address.';}});
+  on('#g-verify-wallet','onclick',async()=>{
     const st=document.querySelector('#g-verify-status'); const wallet=(document.querySelector('#g-wallet').value||'').trim(); const chain=document.querySelector('#g-receive-chain').value;
     try{
       if(chain==='Tron'){ if(!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(wallet)) throw Error('Enter a valid Tron address first.'); st.textContent='Tron address saved. (On-chain signature verification requires Tron wallet signing; address format verified.)'; st.dataset.verified='tron-format'; return; }
@@ -209,14 +212,14 @@ if(gForm){
       const sig=await signer.signMessage(msg);
       st.textContent='Wallet verified by signature: '+short(signerAddr); st.dataset.verified='yes'; st.dataset.signature=sig;
     }catch(e){st.textContent=e.shortMessage||e.message; st.dataset.verified='no';}
-  };
+  });
   const gName=document.querySelector('#g-name'); const prof=readProfile(localStorage,location.origin); if(gName && prof?.name && !gName.value) gName.value=prof.name;
   gForm.onsubmit=createGatewayRequest;
-  document.querySelector('#refresh-gateway-history').onclick=renderGatewayHistory;
+  on('#refresh-gateway-history','onclick',renderGatewayHistory);
   renderGatewayHistory();
 }
 const inv=document.querySelector('#invoice-form');
-if(inv){inv.onsubmit=createInvoice;document.querySelector('#deploy').onclick=deployContract;document.querySelector('#import-contract').onclick=importContract;document.querySelector('#recover-invoice').onclick=recoverInvoice;document.querySelector('#refresh-history').onclick=renderHistory;document.querySelector('#asset').onchange=()=>{const isToken=document.querySelector('#asset').value==='token';document.querySelector('#token-field').hidden=!isToken;document.querySelector('#amount-unit').textContent=isToken?'TEST kUSD':'TEST MEC'};document.querySelector('#deploy-swap').onclick=deploySwap;document.querySelector('#seed-swap').onclick=seedSwap;document.querySelector('#deploy-token').onclick=deployToken;document.querySelector('#faucet-token').onclick=mintTestToken;document.querySelector('#revoke-token').onclick=revokeTestToken;renderHistory();}
+if(inv){inv.onsubmit=createInvoice;on('#deploy','onclick',deployContract);on('#import-contract','onclick',importContract);on('#recover-invoice','onclick',recoverInvoice);on('#refresh-history','onclick',renderHistory);on('#asset','onchange',()=>{const isToken=document.querySelector('#asset').value==='token';document.querySelector('#token-field').hidden=!isToken;document.querySelector('#amount-unit').textContent=isToken?'TEST kUSD':'TEST MEC'});on('#deploy-swap','onclick',deploySwap);on('#seed-swap','onclick',seedSwap);on('#deploy-token','onclick',deployToken);on('#faucet-token','onclick',mintTestToken);on('#revoke-token','onclick',revokeTestToken);renderHistory();}
 }
 const short=a=>a.slice(0,6)+'â€¦'+a.slice(-4);
 async function connect(){try{if(!selectedWallet())throw Error('Install an EVM wallet such as MetaMask to continue.');const provider=new BrowserProvider(selectedWallet());if(account)await switchWallet();else await provider.send('eth_requestAccounts',[]);try{await provider.send('wallet_switchEthereumChain',[{chainId:'0x190'}])}catch(e){if(e.code===4902||e.info?.error?.code===4902)await provider.send('wallet_addEthereumChain',[network]);else throw e}account=await (await provider.getSigner()).getAddress();appPage();}catch(e){show(e.shortMessage||e.message)}}
