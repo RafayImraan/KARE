@@ -315,12 +315,16 @@ async function createGatewayRequest(e){
     const login = payoutChain==='Tron' ? 'Tron Wallet' : (payoutChain==='Meta Earth' ? 'ME Wallet' : 'EVM Wallet');
     const prof=readProfile(localStorage,location.origin);
     const setupRes=await fetch('/api/merchant-setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login,name,payoutChain,payoutAsset,payoutWallet,webhookUrl,logo:prof?.logo||''})});
-    const setup=await setupRes.json(); if(!setupRes.ok) throw Error(setup.error||'Setup failed');
+    const setupCt=(setupRes.headers.get('content-type')||'');
+    const setup=setupCt.includes('application/json')?await setupRes.json():{};
+    if(!setupRes.ok) throw Error(setup.error||'Setup failed. Please refresh and try again.');
     const merchantId=setup.merchant?.id; if(!merchantId) throw Error('Merchant setup missing id');
     try{localStorage.setItem('kare.gateway.merchantId',merchantId); localStorage.setItem('kare.gateway.profile', JSON.stringify({name,payoutChain,payoutAsset,payoutWallet,webhookUrl}));}catch{}
     msg.textContent='Creating payment link...';
     const orderRes=await fetch('/api/orders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({merchantId,product,amount})});
-    const orderData=await orderRes.json(); if(!orderRes.ok) throw Error(orderData.error||'Order creation failed');
+    const orderCt=(orderRes.headers.get('content-type')||'');
+    const orderData=orderCt.includes('application/json')?await orderRes.json():{};
+    if(!orderRes.ok) throw Error(orderData.error||'Order creation failed. Please refresh and try again.');
     const order=orderData.order; const url=new URL(location.href); url.hash='/pay/g/'+order.id;
     try{addGatewayHistory(localStorage,{id:order.id,product,amount,receiveChain:payoutChain,receiveAsset:payoutAsset,createdAt:order.createdAt})}catch{}
     msg.innerHTML='';
