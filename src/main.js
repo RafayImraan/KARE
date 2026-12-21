@@ -403,8 +403,10 @@ async function payGatewayPage(orderId){
   const target=document.querySelector('#gpay-content');
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   try{
-    const res=await fetch('/api/orders/'+encodeURIComponent(orderId));
-    const data=await res.json();
+    let res=await fetch('/api/orders/'+encodeURIComponent(orderId));
+    let ct=(res.headers.get('content-type')||'');
+    if(!ct.includes('application/json')){ res = await fetch('/api/order?id='+encodeURIComponent(orderId)); ct=(res.headers.get('content-type')||''); }
+    const data=ct.includes('application/json') ? await res.json() : {error:'Order API unavailable. Please refresh in a moment.'};
     if(!res.ok) throw Error(data.error||'Order not found.');
     const o=data.order, m=o.merchant||{}, assets=data.assets||{};
     const chains=data.sourceChains||['Meta Earth','Arbitrum','Ethereum','Tron'];
