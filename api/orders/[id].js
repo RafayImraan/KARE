@@ -1,4 +1,4 @@
-﻿import {createDemoApi} from '../server/demo-api.js';
+import {createDemoApi} from '../../server/demo-api.js';
 const demo = createDemoApi(process.env);
 
 function json(res, status, body, extra={}) {
