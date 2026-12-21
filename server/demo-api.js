@@ -136,7 +136,7 @@ export function createDemoApi(env = process.env) {
     if (pathname === '/api/health' && method === 'GET') return ok(200, { ok: true, mode: solver.mode, sourceChains: SOURCE_CHAINS, meRpc: ME_RPC, relayer: solver.relayerAddress, depositAddress: solver.depositAddress });
     if (pathname === '/api/config' && method === 'GET') return ok(200, { mode: solver.mode, sourceChains: SOURCE_CHAINS, loginOptions: LOGIN_OPTIONS, assets: ASSETS, settlementChains: SOURCE_CHAINS, webhookEvent: 'order.paid', meRpc: ME_RPC, relayer: solver.relayerAddress, depositAddress: solver.depositAddress });
 
-    if (pathname === '/api/merchant/setup' && method === 'POST') {
+    if ((pathname === '/api/merchant/setup' || pathname === '/api/merchant-setup') && method === 'POST') {
       const b = JSON.parse(body || '{}');
       const login = pick(LOGIN_OPTIONS, b.login), name = text(b.name, 60), payoutChain = pick(SOURCE_CHAINS, b.payoutChain);
       const payoutAsset = text(b.payoutAsset, 24), payoutWallet = addr(b.payoutWallet, payoutChain), webhookUrl = text(b.webhookUrl, 300);
