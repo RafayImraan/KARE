@@ -403,9 +403,9 @@ async function payGatewayPage(orderId){
   const target=document.querySelector('#gpay-content');
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   try{
-    let res=await fetch('/api/orders/'+encodeURIComponent(orderId));
+    let res=await fetch('/api/order?id='+encodeURIComponent(orderId));
     let ct=(res.headers.get('content-type')||'');
-    if(!ct.includes('application/json')){ res = await fetch('/api/order?id='+encodeURIComponent(orderId)); ct=(res.headers.get('content-type')||''); }
+    if(!ct.includes('application/json')){ res = await fetch('/api/orders/'+encodeURIComponent(orderId)); ct=(res.headers.get('content-type')||''); }
     const data=ct.includes('application/json') ? await res.json() : {error:'Order API unavailable. Please refresh in a moment.'};
     if(!res.ok) throw Error(data.error||'Order not found.');
     const o=data.order, m=o.merchant||{}, assets=data.assets||{};
@@ -454,7 +454,7 @@ async function payGatewayPage(orderId){
     document.querySelector('#g-submit').onclick=async()=>{
       const btn=document.querySelector('#g-submit'); const msg=document.querySelector('#g-msg'); const txHash=document.querySelector('#g-txhash').value.trim();
       btn.disabled=true; msg.textContent='Submitting tx hash for verification...';
-      try{const r=await fetch('/api/orders/confirm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:o.id,sourceTxHash:txHash})});
+      try{const r=await fetch('/api/order-confirm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:o.id,sourceTxHash:txHash})});
         const d=await r.json();
         if(d.ok){ document.querySelector('#g-status').textContent='paid'; msg.textContent=d.notice||'Paid.'; btn.textContent='Payment verified'; }
         else { document.querySelector('#g-status').textContent=d.order?.status||'pending'; msg.textContent=(d.error||'Not verified') + (d.reason? ' - '+d.reason : '') + (d.notice? ' '+d.notice : ''); btn.disabled=false; }

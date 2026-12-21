@@ -174,7 +174,7 @@ export function createDemoApi(env = process.env) {
       });
     }
 
-    if (pathname === '/api/quote' && method === 'POST') {
+    if ((pathname === '/api/quote') && method === 'POST') {
       const b = JSON.parse(body || '{}');
       const fromChain = pick(SOURCE_CHAINS, b.fromChain), fromAsset = text(b.fromAsset, 24);
       if (!fromChain || !fromAsset) return ok(400, { error: 'Select source chain and coin.' });
@@ -198,7 +198,7 @@ export function createDemoApi(env = process.env) {
       });
     }
 
-    if (pathname === '/api/orders/confirm' && method === 'POST') {
+    if ((pathname === '/api/orders/confirm' || pathname === '/api/order-confirm') && method === 'POST') {
       const b = JSON.parse(body || '{}');
       return withState(async state => {
         const o = state.orders.get(b.orderId);
@@ -230,7 +230,7 @@ export function createDemoApi(env = process.env) {
       });
     }
 
-    if (pathname === '/api/orders/verify-me-tx' && method === 'POST') {
+    if ((pathname === '/api/orders/verify-me-tx' || pathname === '/api/order-verify-me-tx') && method === 'POST') {
       const b = JSON.parse(body || '{}');
       return withState(async state => {
         const o = state.orders.get(b.orderId);
@@ -245,14 +245,14 @@ export function createDemoApi(env = process.env) {
       });
     }
 
-    if (pathname === '/api/webhooks/receiver' && method === 'POST') {
+    if ((pathname === '/api/webhooks/receiver' || pathname === '/api/webhooks-receiver') && method === 'POST') {
       const sig = headers['kare-signature'] || headers['Kare-Signature'];
       if (!verifyWebhook(body, sig, secret)) return ok(401, { error: 'Invalid signature' });
       let event; try { event = JSON.parse(body); } catch { return ok(400, { error: 'Bad JSON' }); }
       return ok(200, { received: true, eventId: event.id, type: event.type });
     }
 
-    if (pathname === '/api/webhooks/recent' && method === 'GET') {
+    if ((pathname === '/api/webhooks/recent' || pathname === '/api/webhooks-recent') && method === 'GET') {
       return withState(async state => ok(200, { items: state.webhooks.slice(0, 10) }));
     }
 
