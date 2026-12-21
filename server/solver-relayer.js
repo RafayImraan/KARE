@@ -1,12 +1,11 @@
 // Kare Solver Relayer (testnet) - watches/verifies source deposits and fills payouts on ME.
 // No fake "NEAR Intents" settlement. Real RPC verification; real ME payout only when RELAYER_PRIVATE_KEY is funded.
-import {randomBytes,randomUUID} from 'node:crypto';
+import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {ethers} from 'ethers';
 
 const EVM_CHAINS = {
   'Meta Earth': {chainId:400n, rpc: () => process.env.ME_RPC_URL || 'https://beta-hub-8545.explorer-testnet.me', explorer:'ME testnet', native:'MEC'},
-  'Arbitrum':   {chainId:421614n, rpc: () => process.env.ARBITRUM_SEPOLIA_RPC_URL || 'https://sepolia-rollup.arbitrum.io/rpc', explorer:'Arbitrum Sepolia', native:'ETH'},
-  'Ethereum':   {chainId:11155111n, rpc: () => process.env.ETHEREUM_SEPOLIA_RPC_URL || 'https://ethereum-sepolia-rpc.publicnode.com', explorer:'Ethereum Sepolia', native:'ETH'},
+  'Arbitrum Sepolia': {chainId:421614n, rpc: () => process.env.ARBITRUM_SEPOLIA_RPC_URL || 'https://sepolia-rollup.arbitrum.io/rpc', explorer:'Arbitrum Sepolia', native:'ETH'},
 };
 
 function isEvmChain(c){ return Object.hasOwn(EVM_CHAINS,c); }
@@ -17,6 +16,13 @@ const decimalsOf=(asset)=>DECIMALS[asset] ?? 18;
 const TRANSFER_TOPIC = ethers.id('Transfer(address,address,uint256)');
 const normAddr=a=>{try{return ethers.getAddress(a)}catch{return null}};
 const padAddr=a=>'0x'+'0'.repeat(24)+a.toLowerCase().replace(/^0x/,'');
+const TRON_ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function tronHex(address){
+ if(typeof address!=='string'||!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address))throw Error('Invalid Tron Nile address.');
+ let n=0n;for(const c of address){const d=TRON_ALPHABET.indexOf(c);if(d<0)throw Error('Invalid Tron address.');n=n*58n+BigInt(d)}
+ let hex=n.toString(16);if(hex.length%2)hex='0'+hex;let raw=Buffer.from(hex,'hex');let zeros=0;while(address[zeros]==='1')zeros++;raw=Buffer.concat([Buffer.alloc(zeros),raw]);
+ if(raw.length!==25)throw Error('Invalid Tron address length.');const payload=raw.subarray(0,21),sum=createHash('sha256').update(createHash('sha256').update(payload).digest()).digest().subarray(0,4);if(!sum.equals(raw.subarray(21)))throw Error('Invalid Tron address checksum.');if(payload[0]!==0x41)throw Error('Address is not a Tron account.');return payload.toString('hex').slice(2).toLowerCase();
+}
 
 async function rpcCall(rpcUrl, method, params){
   const res = await fetch(rpcUrl,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(15000)});
@@ -58,17 +64,21 @@ export async function verifyEvmDeposit({chain,txHash,expectedTo,expectedAmount,a
   return {verified:true,chain,chainId:Number(chainId),explorer:cfg.explorer,txHash:txHash.toLowerCase(),from:tx.from,to:tx.to,blockNumber:receipt.blockNumber,confirmations:confirms.toString(),status:'success',paid};
 }
 
-export async function verifyTronDeposit({txHash,expectedTo,minConfirmations=1}){
-  // Tron testnet (Shasta/Nile) verification via TronGrid-compatible API. Optional.
+export async function verifyTronDeposit({txHash,expectedTo,expectedAmount,tokenAddress,minConfirmations=1,rpcUrl=null}){
   if(typeof txHash!=='string'||!/^[0-9a-fA-F]{64}$/.test(txHash.replace(/^0x/,''))) throw Error('Invalid Tron tx hash.');
-  const base = process.env.TRON_API_BASE || 'https://api.shasta.trongrid.io';
+  if(!tokenAddress)throw Error('Tron Nile USDT contract must be configured before verification.');
+  const base = rpcUrl || process.env.TRON_API_BASE || 'https://nile.trongrid.io';
   const id = txHash.replace(/^0x/,'');
   const res = await fetch(base.replace(/\/$/,'')+'/wallet/gettransactioninfobyid',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({value:id}),signal:AbortSignal.timeout(15000)});
   const info = await res.json().catch(()=>({}));
   if(!info || !info.id) throw Error('Transaction not found on Tron testnet.');
   if(info.receipt?.result !== 'SUCCESS' && info.result !== 'SUCCESS') throw Error('Tron transaction not successful.');
-  // basic recipient check is best-effort (TRX transfer); token transfers need contract parsing - marked limited.
-  return {verified:true,chain:'Tron',explorer:base,txHash:id,blockNumber:info.blockNumber||null,confirmations:info.confirmations??null,status:'success',note:'Tron verification is basic (tx success). Amount/recipient token match may require manual check.' ,to:expectedTo||null};
+  const expectedToHex=tronHex(expectedTo),tokenHex=tronHex(tokenAddress), transferTopic=TRANSFER_TOPIC.toLowerCase().replace(/^0x/,'');
+  const logs=(info.log||[]).filter(l=>String(l.address||'').toLowerCase().replace(/^41/,'')===tokenHex&&String(l.topics?.[0]||'').toLowerCase().replace(/^0x/,'')===transferTopic&&String(l.topics?.[2]||'').toLowerCase().replace(/^0x/,'').slice(-40)===expectedToHex);
+  const log=logs.find(l=>expectedAmount==null||BigInt('0x'+String(l.data||'0'))>=BigInt(expectedAmount));
+  if(!log)throw Error('No matching Tron Nile USDT transfer to the one-time deposit address for the quoted amount.');
+  const amount=BigInt('0x'+String(log.data||'0'));
+  return {verified:true,chain:'Tron Nile',explorer:base,txHash:id,blockNumber:info.blockNumber||null,status:'success',paid:{type:'trc20',token:tokenAddress,to:expectedTo,amount:amount.toString()}};
 }
 
 export function createSolverRelayer(env=process.env){
@@ -79,6 +89,9 @@ export function createSolverRelayer(env=process.env){
   const meRpcUrl = get('ME_RPC_URL', EVM_CHAINS['Meta Earth'].rpc());
   const meProvider = new ethers.JsonRpcProvider(meRpcUrl, undefined, {staticNetwork: true});
   const relayer = relayerKey ? new ethers.Wallet(relayerKey, meProvider) : null;
+  const arbProvider = new ethers.JsonRpcProvider(get('ARBITRUM_SEPOLIA_RPC_URL',EVM_CHAINS['Arbitrum Sepolia'].rpc()),421614,{staticNetwork:true});
+  const arbKey = get('KARE_RELAYER_ARBITRUM_SEPOLIA_PRIVATE_KEY','');
+  const arbRelayer = arbKey ? new ethers.Wallet(arbKey,arbProvider) : null;
   const depositAddress = (get('KARE_SOLVER_EVM_DEPOSIT_ADDRESS','') || relayer?.address || null); // where users send EVM source deposits
 
   async function quote({fromChain,fromAsset,toChain,toAsset,amount}){
@@ -88,7 +101,7 @@ export function createSolverRelayer(env=process.env){
     const solverFee = (amountInUnits * 10n + 9999n) / 10000n; // 0.10% demo solver fee
     const out = amountInUnits - solverFee;
     if(out <= 0n) throw Error('Amount too small.');
-    const deposit = fromChain==='Tron'
+    const deposit = fromChain==='Tron Nile'
       ? (get('KARE_SOLVER_TRON_DEPOSIT_ADDRESS','') || '')
       : (depositAddress || '');
     if(!deposit) throw Error(`Solver deposit address not configured for ${fromChain}. Set KARE_RELAYER_PRIVATE_KEY (EVM) or KARE_SOLVER_TRON_DEPOSIT_ADDRESS.`);
@@ -128,13 +141,18 @@ export function createSolverRelayer(env=process.env){
       const dec = decimalsOf(fromAsset);
       const expectedAmount = parseUnits(String(order.quote?.amountIn || order.amount), dec);
       // Token address is optional env map: KARE_TOKEN_<CHAIN>_<ASSET>=0x...
-      const tokenKey = `KARE_TOKEN_${fromChain.toUpperCase().replace(/[^A-Z0-9]/g,'_')}_${fromAsset.toUpperCase()}`;
+      // Keep the public env name short and stable: KARE_TOKEN_ARBITRUM_USDT.
+      const tokenKey = fromChain === 'Arbitrum Sepolia'
+        ? `KARE_TOKEN_ARBITRUM_${fromAsset.toUpperCase()}`
+        : `KARE_TOKEN_META_EARTH_${fromAsset.toUpperCase()}`;
       const tokenAddress = (env?.[tokenKey] ?? process.env?.[tokenKey] ?? null) || null;
-      const rpcOverride = get(fromChain==='Arbitrum'?'ARBITRUM_SEPOLIA_RPC_URL': fromChain==='Ethereum'?'ETHEREUM_SEPOLIA_RPC_URL': fromChain==='Meta Earth'?'ME_RPC_URL':'', '');
+      if(!isNative&&!tokenAddress)throw Error(`${tokenKey} must be configured before accepting ${fromAsset} deposits.`);
+      const rpcOverride = get(fromChain==='Arbitrum Sepolia'?'ARBITRUM_SEPOLIA_RPC_URL': fromChain==='Meta Earth'?'ME_RPC_URL':'', '');
       proof = await verifyEvmDeposit({chain:fromChain,txHash:sourceTxHash,expectedTo:order?.quote?.depositAddress,expectedAmount,asset:fromAsset,tokenAddress,rpcUrl:rpcOverride||null});
-      if(!isNative && !tokenAddress) proof.note = (proof.note?proof.note+' ':'') + 'ERC20 verified by Transfer log to deposit address; token contract not pinned by env (set '+tokenKey+' for stricter match).';
-    } else if(fromChain==='Tron'){
-      proof = await verifyTronDeposit({txHash:sourceTxHash,expectedTo:order?.quote?.depositAddress});
+    } else if(fromChain==='Tron Nile'){
+      const tokenAddress=get('KARE_TOKEN_TRON_NILE_USDT','');
+      const expectedAmount=parseUnits(String(order.quote?.amountIn||order.amount),decimalsOf(fromAsset));
+      proof = await verifyTronDeposit({txHash:sourceTxHash,expectedTo:order?.quote?.depositAddress,expectedAmount,tokenAddress,rpcUrl:get('TRON_API_BASE','')||null});
     } else {
       throw Error('Unsupported source chain for solver verification.');
     }
@@ -145,8 +163,16 @@ export function createSolverRelayer(env=process.env){
 
   async function fillOnMe({order,merchant,sourceProof}){
     // Payout should follow merchant-selected payout chain/asset.
-    if(!relayer) return {provider:'kare-solver-relayer',status:'AWAITING_RELAYER',sourceProof,note:'Source deposit verified. Payout not executed because KARE_RELAYER_PRIVATE_KEY is not configured. Configure a funded relayer key for the selected payout chain to auto-fill.'};
-    if(order.payoutChain !== 'Meta Earth') return {provider:'kare-solver-relayer',status:'UNSUPPORTED_PAYOUT_CHAIN',sourceProof,note:`Source deposit verified. Auto payout for ${order.payoutChain} is not configured in this testnet build. Add a funded ${order.payoutChain} relayer to settle in merchant-selected chain/asset.`};
+    if(order.payoutChain==='Arbitrum Sepolia'){
+      if(!arbRelayer)return {provider:'kare-solver-relayer',status:'AWAITING_RELAYER',sourceProof,note:'Arbitrum Sepolia payout needs KARE_RELAYER_ARBITRUM_SEPOLIA_PRIVATE_KEY.'};
+      const payoutAddr=merchant?.payoutWallet;if(!payoutAddr)return {provider:'kare-solver-relayer',status:'INVALID_PAYOUT_ADDRESS',sourceProof,note:'Merchant payout wallet missing.'};
+      const tokenAddress=get('KARE_PAYOUT_TOKEN_ARBITRUM_SEPOLIA_USDT','');if(order.payoutAsset!=='USDT'||!tokenAddress)return {provider:'kare-solver-relayer',status:'UNSUPPORTED_PAYOUT_ASSET',sourceProof,note:'Arbitrum Sepolia payout requires USDT and KARE_PAYOUT_TOKEN_ARBITRUM_SEPOLIA_USDT.'};
+      const amount=parseUnits(String(order.amount),6), token=new ethers.Contract(tokenAddress,['function transfer(address to,uint256 amount) returns (bool)','function balanceOf(address) view returns (uint256)','function decimals() view returns (uint8)'],arbRelayer),balance=await token.balanceOf(await arbRelayer.getAddress());
+      if(balance<amount)return {provider:'kare-solver-relayer',status:'RELAYER_UNFUNDED',sourceProof,note:'Arbitrum Sepolia payout relayer has insufficient test USDT.'};
+      const tx=await token.transfer(payoutAddr,amount),receipt=await tx.wait(1);return {provider:'kare-solver-relayer',status:'SUCCESS',type:'arbitrum_sepolia_erc20_payout',sourceProof,payout:{txHash:tx.hash,blockNumber:receipt?.blockNumber??null,to:payoutAddr,amount:amount.toString(),asset:'USDT',token:tokenAddress,chain:'Arbitrum Sepolia',relayer:await arbRelayer.getAddress()}};
+    }
+    if(!relayer) return {provider:'kare-solver-relayer',status:'AWAITING_RELAYER',sourceProof,note:'Meta Earth payout needs KARE_RELAYER_PRIVATE_KEY.'};
+    if(order.payoutChain !== 'Meta Earth') return {provider:'kare-solver-relayer',status:'UNSUPPORTED_PAYOUT_CHAIN',sourceProof,note:`Payout for ${order.payoutChain} is not configured. No payment was marked paid.`};
     const payoutAddr = merchant?.payoutWallet;
     if(!payoutAddr) return {provider:'kare-solver-relayer',status:'INVALID_PAYOUT_ADDRESS',sourceProof,note:'Merchant payout wallet missing.'};
 

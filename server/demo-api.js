@@ -4,42 +4,12 @@ import { signWebhook, verifyWebhook } from '../packages/kare-webhooks/index.js';
 import { createSolverRelayer } from './solver-relayer.js';
 import { createStore } from './store.js';
 
-export const SOURCE_CHAINS = [
-  'Meta Earth','Arbitrum','Ethereum','Tron','Base','Optimism','Polygon','BNB Chain','Avalanche','Solana','Bitcoin','TON','Linea','zkSync Era','Scroll','Blast','Mantle','Celo','Gnosis','Fantom','Cronos','Polygon zkEVM','Arbitrum Nova','Moonbeam','Aurora','opBNB','Zora','Mode','Manta Pacific','Berachain','Sei'
-];
-export const LOGIN_OPTIONS = ['Email magic link', 'ME Wallet', 'EVM Wallet', 'Tron Wallet'];
+export const SOURCE_CHAINS = ['Meta Earth','Arbitrum Sepolia','Tron Nile'];
+export const LOGIN_OPTIONS = ['Email magic link', 'Meta Earth wallet', 'Arbitrum Sepolia wallet', 'Tron Nile wallet'];
 export const ASSETS = {
   'Meta Earth': ['MEC','USDT','USDC'],
-  Arbitrum: ['USDC','ETH','USDT'],
-  Ethereum: ['ETH','USDC','USDT'],
-  Tron: ['USDT','TRX'],
-  Base: ['ETH','USDC','USDT'],
-  Optimism: ['ETH','USDC','USDT'],
-  Polygon: ['POL','USDC','USDT'],
-  'BNB Chain': ['BNB','USDC','USDT'],
-  Avalanche: ['AVAX','USDC','USDT'],
-  Solana: ['SOL','USDC','USDT'],
-  Bitcoin: ['BTC'],
-  TON: ['TON','USDT'],
-  Linea: ['ETH','USDC','USDT'],
-  'zkSync Era': ['ETH','USDC','USDT'],
-  Scroll: ['ETH','USDC','USDT'],
-  Blast: ['ETH','USDC','USDT'],
-  Mantle: ['MNT','USDC','USDT'],
-  Celo: ['CELO','USDC','USDT'],
-  Gnosis: ['xDAI','USDC','USDT'],
-  Fantom: ['FTM','USDC','USDT'],
-  Cronos: ['CRO','USDC','USDT'],
-  'Polygon zkEVM': ['ETH','USDC','USDT'],
-  'Arbitrum Nova': ['ETH','USDC','USDT'],
-  Moonbeam: ['GLMR','USDC','USDT'],
-  Aurora: ['ETH','USDC','USDT'],
-  opBNB: ['BNB','USDC','USDT'],
-  Zora: ['ETH','USDC'],
-  Mode: ['ETH','USDC','USDT'],
-  'Manta Pacific': ['ETH','USDC','USDT'],
-  Berachain: ['BERA','USDC'],
-  Sei: ['SEI','USDC','USDT']
+  'Arbitrum Sepolia': ['USDT'],
+  'Tron Nile': ['USDT']
 };
 const DEFAULT_ME_RPC = 'https://beta-hub-8545.explorer-testnet.me';
 const DEFAULT_ME_GENESIS = '0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a';
@@ -82,12 +52,7 @@ const parseUnits = s => { if (typeof s !== 'string' || !/^(?:0|[1-9][0-9]{0,8})(
 const fmt = n => { const a = n / 1000000n, b = (n % 1000000n).toString().padStart(6, '0').replace(/0+$/, ''); return a.toString() + (b ? '.' + b : ''); };
 const pick = (arr, v) => arr.includes(v) ? v : null;
 const text = (v, max) => typeof v === 'string' && v.trim() && v.trim().length <= max && !/[\x00-\x1f\x7f]/.test(v) ? v.trim() : null;
-const addr = (v, chain) => { if (typeof v !== 'string') return null; const s = v.trim(); if (chain === 'Tron') return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(s) ? s : null; return /^0x[0-9a-fA-F]{40}$/.test(s) ? s : null; };
-
-function simulatedQuote({ fromChain, fromAsset, toChain, toAsset, amount }) {
-  const amountIn = parseUnits(amount); const fee = (amountIn * 25n + 9999n) / 10000n;
-  return { provider: 'simulated', fromChain, fromAsset, toChain, toAsset, amountOut: fmt(amountIn), amountIn: fmt(amountIn + fee), fee: fmt(fee), feeAsset: fromAsset, rate: '1:1 illustrative (not a live quote)', depositAddress: 'KARE-DEMO-DO-NOT-SEND-' + randomBytes(10).toString('hex').toUpperCase(), expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(), notice: 'Simulation only. Never send real funds.' };
-}
+const addr = (v, chain) => { if (typeof v !== 'string') return null; const s = v.trim(); if (chain === 'Tron Nile') return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(s) ? s : null; return /^0x[0-9a-fA-F]{40}$/.test(s) ? s : null; };
 
 export function createDemoApi(env = process.env) {
   const secret = env.KARE_WEBHOOK_SECRET || randomBytes(32).toString('hex');
@@ -185,15 +150,9 @@ export function createDemoApi(env = process.env) {
         const o = state.orders.get(b.orderId);
         if (!o) return ok(404, { error: 'Order not found.' });
         let quote; let mode = solver.mode;
-        if (fromChain === 'Meta Earth' && o.payoutChain === 'Meta Earth' && fromAsset === o.payoutAsset) {
-          quote = simulatedQuote({ fromChain, fromAsset, toChain: o.payoutChain, toAsset: o.payoutAsset, amount: o.amount });
-          quote = { ...quote, provider: 'same-chain-demo', label: 'Same-chain demo (no bridge needed)', simulated: false };
-          mode = 'same-chain';
-        } else {
-          quote = await solver.quote({ fromChain, fromAsset, toChain: o.payoutChain, toAsset: o.payoutAsset, amount: o.amount });
-          const intent = await solver.createIntent({ orderId: o.id, quote });
-          quote.intentId = intent.id;
-        }
+        quote = await solver.quote({ fromChain, fromAsset, toChain: o.payoutChain, toAsset: o.payoutAsset, amount: o.amount });
+        const intent = await solver.createIntent({ orderId: o.id, quote });
+        quote.intentId = intent.id;
         o.quote = quote; o.fromChain = fromChain; o.fromAsset = fromAsset; o.status = 'quoted';
         return ok(200, { orderId: o.id, mode, quote, merchantReceives: { amount: o.amount, asset: o.payoutAsset, chain: o.payoutChain }, kareFee: '0%' });
       });
@@ -225,9 +184,7 @@ export function createDemoApi(env = process.env) {
           o.status = 'source_verified';
           return ok(202, { ok: false, order: o, sourceProof, fill, notice: fill.note || 'Source verified; payout pending relayer/config. Not marked paid.' });
         }
-        const settlement = { provider: o.quote.provider || 'simulated', status: 'SUCCESS', txHash: 'SIMULATED-' + randomBytes(8).toString('hex'), note: 'Simulated same-chain confirmation. No on-chain transfer executed.' };
-        const out = await emitPaidWebhook(state, o, settlement);
-        return ok(200, { ...out, notice: 'Simulated settlement confirmed (no real transfer executed).' });
+        return ok(400, { error: 'This order has no verifiable solver settlement route. No payment was marked paid.' });
       });
     }
 

@@ -2,7 +2,7 @@ import {BrowserProvider,Contract,ContractFactory,isAddress,getAddress} from 'eth
 import {createWalletDiscovery} from './wallet-discovery.js';
 import artifact from './arbitrum-test-usdt-artifact.json';
 
-const TARGET='0x91c763A2553fDeeD6F02CF7D8A3aD6e4E5DD6567';
+const TARGET='0x4bEb3e6de019fF10c7040f1B3Aa834FA7AD879f0';
 const CHAIN=421614n;
 const key='kare.arbitrum-sepolia.test-usdt';
 const node=id=>document.getElementById(id);

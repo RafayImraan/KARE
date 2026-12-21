@@ -27,7 +27,7 @@ export function demoMarkup(){
           <label>Business name <input id="m-name" class="token-input" maxlength="60" placeholder="Business name" required /></label>
           <div class="demo-row">
             <label>Receive on chain
-              <select id="m-chain" class="token-input"><option>Meta Earth</option><option>Arbitrum</option><option>Ethereum</option><option>Tron</option></select>
+              <select id="m-chain" class="token-input"><option>Meta Earth</option><option>Arbitrum Sepolia</option><option>Tron Nile</option></select>
             </label>
             <label>Receive coin/token
               <select id="m-asset" class="token-input"><option>MEC</option><option>ETH</option><option>USDC</option><option>USDT</option><option>kUSD</option><option>TRX</option></select>
@@ -54,7 +54,7 @@ export function demoMarkup(){
           </div>
           <div class="demo-row">
             <label>Customer pays on
-              <select id="o-source-chain" class="token-input"><option>Arbitrum</option><option>Ethereum</option><option>Tron</option><option>Meta Earth</option></select>
+              <select id="o-source-chain" class="token-input"><option>Arbitrum Sepolia</option><option>Tron Nile</option><option>Meta Earth</option></select>
             </label>
             <label>Customer pays with
               <select id="o-source-asset" class="token-input"><option>ETH</option><option>USDC</option><option>USDT</option><option>MEC</option><option>TRX</option></select>

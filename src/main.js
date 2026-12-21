@@ -1,4 +1,3 @@
-import {x402TestnetMarkup,setupX402Testnet} from './x402-testnet.js';
 import {arbitrumTestnetMarkup,setupArbitrumTestnet} from './arbitrum-testnet.js';
 import {demoMarkup,setupDemo} from './demo.js';
 import {createWeb3Auth} from './web3-auth.js';
@@ -38,8 +37,8 @@ const testTokenAddress=()=>{try{const v=localStorage.getItem('kare.testnet.token
 const network={chainId:'0x190',chainName:'ME Testnet',nativeCurrency:{name:'Test MEC',symbol:'MEC',decimals:18},rpcUrls:['https://beta-hub-8545.explorer-testnet.me'],blockExplorerUrls:['https://www.explorer-testnet.me']};
 let account='';
 let checkoutRefresh=null;
-let x402Cleanup=null;
-let mePassProbe=null;
+
+let mePassProbe=null;let testnetCleanup=null;
 const walletDiscovery=createWalletDiscovery({target:window,legacyProvider:window.ethereum,storage:sessionStorage,onChange:()=>queueMicrotask(()=>{refreshWalletChoices();const target=document.querySelector('#pay-content');if(walletDiscovery.selected()&&walletDiscovery.current()&&target?.textContent==='Connect an EVM wallet to view this request.')route()}),onWalletEvent:(event,value)=>{if(event==='accountsChanged')updateMerchantAccount(value?.[0]);else updateMerchantAccount('');if(checkoutRefresh)checkoutRefresh()}});
 function selectedWallet(){return walletDiscovery.current()}
 function refreshWalletChoices(){const select=document.querySelector('#evm-wallet-choice');if(!select)return;const current=walletDiscovery.selected();select.replaceChildren();for(const wallet of walletDiscovery.list()){const option=document.createElement('option');option.value=wallet.uuid;option.textContent=wallet.name;select.append(option)}select.value=current}
@@ -78,7 +77,7 @@ function appPage(){app.innerHTML=shell(`<main class="app-main app-simple">
 <div class="app-cols">
   <section class="panel app-card">
     <h2 class="app-card-title"><span>1</span> Sign in</h2>
-    <p class="small-print" style="margin-top:-6px">Use email (magic link), Meta Earth wallet, Arbitrum Sepolia / Ethereum Sepolia EVM wallet, or Tron Nile wallet.</p>
+    <p class="small-print" style="margin-top:-6px">Use email (magic link), Meta Earth wallet, Arbitrum Sepolia wallet, or Tron Nile wallet.</p>
     <form id="email-form" class="app-form">
       <label>Email (magic link, no password)<input class="token-input" type="email" id="email-address" autocomplete="email" placeholder="you@business.com" required></label>
       <button class="button dark wide" id="email-submit" type="submit">Send magic link</button>
@@ -86,7 +85,7 @@ function appPage(){app.innerHTML=shell(`<main class="app-main app-simple">
       <button class="history-refresh" type="button" id="email-signout" hidden>Sign out</button>
     </form>
     <div class="wallet-signin">
-      <button type="button" class="history-refresh" id="evm-signin">Sign in with ME / Arbitrum Sepolia / Ethereum Sepolia wallet</button>
+      <button type="button" class="history-refresh" id="evm-signin">Sign in with Meta Earth / Arbitrum Sepolia wallet</button>
       <button type="button" class="history-refresh" id="tron-signin">Use Tron Nile wallet address</button>
       <input id="tron-wallet-input" class="token-input" placeholder="Tron Nile wallet address (T...)" style="display:none;margin-top:8px" />
       <button type="button" class="history-refresh" id="tron-wallet-apply" style="display:none;margin-top:8px">Use this Tron address</button>
@@ -120,10 +119,10 @@ function appPage(){app.innerHTML=shell(`<main class="app-main app-simple">
       <label>Business name <input id="g-name" class="token-input" maxlength="60" placeholder="Your business" required /></label>
       <div class="demo-row">
         <label>You receive on
-          <select id="g-receive-chain" class="token-input"><option>Meta Earth</option><option>Arbitrum</option><option>Ethereum</option><option>Tron</option></select>
+          <select id="g-receive-chain" class="token-input"><option>Meta Earth</option><option>Arbitrum Sepolia</option><option>Tron Nile</option></select>
         </label>
         <label>You receive
-          <select id="g-receive-asset" class="token-input"><option>MEC</option><option>USDT</option><option>USDC</option><option>ETH</option><option>TRX</option><option>kUSD</option></select>
+          <select id="g-receive-asset" class="token-input"><option>MEC</option><option>USDT</option><option>USDC</option></select>
         </label>
       </div>
       <label>Your receive wallet
@@ -151,39 +150,8 @@ function appPage(){app.innerHTML=shell(`<main class="app-main app-simple">
   </section>
 </div>
 
-<div class="contract-notice"><span>&#10003;</span><p>Testnet contract, not audited. ${activeAddress()?addressChip(activeAddress(),'contract address'):'Deployment pending.'}</p></div>
 
-<details class="app-dev">
-  <summary>Developer tools (contract / test token / test swap)</summary>
-  <div class="app-dev-grid">
-    <section class="panel app-card">
-      <span class="label">CONTRACT</span>
-      <h3>Settlement setup</h3>
-      <div class="inline-actions"><button class="button dark" id="deploy">Deploy contract</button></div>
-      <details class="contract-import"><summary>Use existing contract</summary>
-        <div class="recovery-controls"><input id="existing-contract" class="token-input" placeholder="0x contract address" aria-label="Existing settlement contract address"/><button id="import-contract" class="history-refresh">Use</button></div>
-      </details>
-      <div id="deploy-message" class="message" role="status"></div>
-    </section>
-    <section class="panel app-card">
-      <span class="label">TEST TOKEN</span>
-      <h3>kUSD</h3>
-      <div id="test-token-info" class="small-print token-info">${testTokenAddress()?addressChip(testTokenAddress(),'token'):'Not deployed.'}</div>
-      <div class="inline-actions"><button class="button dark" id="deploy-token">Deploy kUSD</button>
-        <button class="history-refresh" id="faucet-token">Mint 1,000 kUSD</button>
-        <button class="history-refresh" id="revoke-token">Revoke approval</button></div>
-      <input id="mint-token-address" class="token-input" placeholder="Test token address" value="${testTokenAddress()}" aria-label="Test token address to mint">
-      <div id="token-message" class="message" role="status"></div>
-    </section>
-    <section class="panel app-card">
-      <span class="label">TEST SWAP</span>
-      <h3>Mock swap route</h3>
-      <div class="inline-actions"><button class="button dark" id="deploy-swap">Deploy test swap</button>
-        <button class="history-refresh" id="seed-swap">Seed 100 kUSD</button></div>
-      <div id="swap-setup-message" class="message" role="status"></div>
-    </section>
-  </div>
-</details>
+
 </main>`);setupWalletChoices();
 const on=(id,ev,fn)=>{const el=document.querySelector(id); if(el) el[ev]=fn;};
 on('#connect','onclick',connect); on('#profile-form','onsubmit',saveMerchantProfile); on('#sync-merchant-account','onclick',syncMerchantAccount); on('#load-account-orders','onclick',loadAccountOrders);
@@ -191,8 +159,8 @@ loadMerchantProfile(); setupEmailPanel(); setupWeb3Panel();
 on('#check-me-pass','onclick',checkMePass);
 const gForm=document.querySelector('#gateway-form');
 if(gForm){
-  const gAssets={ 'Meta Earth':['MEC','USDT','USDC'], Arbitrum:['USDC','ETH','USDT'], Ethereum:['ETH','USDC','USDT'], Tron:['USDT','TRX'], Base:['ETH','USDC','USDT'], Optimism:['ETH','USDC','USDT'], Polygon:['POL','USDC','USDT'], 'BNB Chain':['BNB','USDC','USDT'], Avalanche:['AVAX','USDC','USDT'], Solana:['SOL','USDC','USDT'], Bitcoin:['BTC'], TON:['TON','USDT'] };
-  const allChains=['Meta Earth','Arbitrum','Ethereum','Tron','Base','Optimism','Polygon','BNB Chain','Avalanche','Solana','Bitcoin','TON'];
+  const gAssets={ 'Meta Earth':['MEC','USDT','USDC'], 'Arbitrum Sepolia':['USDT'], 'Tron Nile':['USDT'] };
+  const allChains=['Meta Earth','Arbitrum Sepolia','Tron Nile'];
   const gChain=document.querySelector('#g-receive-chain'); const gAsset=document.querySelector('#g-receive-asset'); const gUnit=document.querySelector('#g-amount-unit');
   gChain.replaceChildren(...allChains.map(c=>{const o=document.createElement('option');o.value=o.textContent=c;return o;}));
   const setGAssets=()=>{const list=gAssets[gChain.value]||['USDC','USDT','ETH']; gAsset.replaceChildren(...list.map(a=>{const o=document.createElement('option');o.value=o.textContent=a;return o;})); gUnit.textContent=gAsset.value||'';};
@@ -202,10 +170,12 @@ if(gForm){
   on('#g-verify-wallet','onclick',async()=>{
     const st=document.querySelector('#g-verify-status'); const wallet=(document.querySelector('#g-wallet').value||'').trim(); const chain=document.querySelector('#g-receive-chain').value;
     try{
-      if(chain==='Tron'){ if(!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(wallet)) throw Error('Enter a valid Tron address first.'); st.textContent='Tron address saved. (On-chain signature verification requires Tron wallet signing; address format verified.)'; st.dataset.verified='tron-format'; return; }
+      if(chain==='Tron Nile'){ if(!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(wallet)) throw Error('Enter a valid Tron address first.'); st.textContent='Tron address saved. (Tron Nile message-signature verification is not connected yet. This address cannot be marked verified.)'; st.dataset.verified=''; return; }
       if(!isAddress(wallet)) throw Error('Enter a valid EVM receive wallet first.');
       if(!selectedWallet()) throw Error('Connect your EVM wallet to sign verification.');
       const provider=new BrowserProvider(selectedWallet()); await provider.send('eth_requestAccounts',[]);
+      const expectedChain=chain==='Meta Earth'?400n:421614n;
+      if((await provider.getNetwork()).chainId!==expectedChain) throw Error('Switch your wallet to '+chain+' before signing.');
       const signer=await provider.getSigner(); const signerAddr=await signer.getAddress();
       if(signerAddr.toLowerCase()!==wallet.toLowerCase()) throw Error('Connected wallet does not match receive wallet. Connect the same wallet, then sign.');
       const msg=`Kare merchant wallet verification\nwallet:${signerAddr}\nchain:${chain}\ntime:${new Date().toISOString()}\nnonce:${hexlify(randomBytes(16))}`;
@@ -231,7 +201,7 @@ function setupEmailPanel(){const form=document.querySelector('#email-form'),inpu
 }
 function setupWeb3Panel(){const evm=document.querySelector('#evm-signin'),tron=document.querySelector('#tron-signin'),tronInput=document.querySelector('#tron-wallet-input'),tronApply=document.querySelector('#tron-wallet-apply'),status=document.querySelector('#web3-signin-status');
   if(tron){tron.onclick=()=>{tronInput.style.display='block'; tronApply.style.display='inline-flex'; tronInput.focus();};}
-  if(tronApply){tronApply.onclick=()=>{const v=(tronInput.value||'').trim(); if(!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(v)){status.textContent='Enter a valid Tron Nile address (starts with T).'; return;} const gw=document.querySelector('#g-wallet'); const gc=document.querySelector('#g-receive-chain'); if(gw) gw.value=v; if(gc){gc.value='Tron'; gc.dispatchEvent(new Event('change'));} status.textContent='Tron wallet address saved for payout setup: '+v.slice(0,6)+'...'+v.slice(-4);};}
+  if(tronApply){tronApply.onclick=()=>{const v=(tronInput.value||'').trim(); if(!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(v)){status.textContent='Enter a valid Tron Nile address (starts with T).'; return;} const gw=document.querySelector('#g-wallet'); const gc=document.querySelector('#g-receive-chain'); if(gw) gw.value=v; if(gc){gc.value='Tron Nile'; gc.dispatchEvent(new Event('change'));} status.textContent='Tron wallet address saved for payout setup: '+v.slice(0,6)+'...'+v.slice(-4);};}
   if(!web3Auth){if(evm)evm.onclick=async()=>{try{status.textContent='Connect your EVM wallet...'; if(!selectedWallet()) throw Error('Install an EVM wallet (ME/MetaMask/Rabby etc.) first.'); await selectedWallet().request({method:'eth_requestAccounts'}); status.textContent='EVM wallet connected. You can save profile and create a payment link.';}catch(e){status.textContent=e.message}}; return;}
   async function run(kind){evm.disabled=true;try{status.textContent='Review the sign-in message in your wallet. No transaction is requested.';if(kind==='ethereum')await web3Auth.signInEvm(selectedWallet(),location.href);status.textContent='Signed in with wallet. Email accounts are separate.';setupEmailPanel()}catch(e){status.textContent=e.message}finally{evm.disabled=false}}evm.onclick=()=>run('ethereum');}
 function loadMerchantProfile(){const p=readProfile(localStorage,location.origin);if(!p)return;document.querySelector('#profile-name').value=p.name;document.querySelector('#profile-asset').value=p.asset;const assetSelect=document.querySelector('#asset');assetSelect.value=p.asset==='kUSD'?'token':'native';document.querySelector('#token-field').hidden=p.asset!=='kUSD';document.querySelector('#amount-unit').textContent=p.asset==='kUSD'?'TEST kUSD':'TEST MEC';document.querySelector('#profile-message').textContent='Local profile verified for '+short(p.address)+'. Create payment requests with this wallet; profile does not authenticate a merchant.';const preview=document.querySelector('#profile-preview');if(p.logo){const img=document.createElement('img');img.src=p.logo;img.alt='Business logo';preview.replaceChildren(img)}else preview.textContent=p.name.slice(0,1).toUpperCase();preview.hidden=false}
@@ -311,9 +281,10 @@ async function createGatewayRequest(e){
     const payoutAsset=document.querySelector('#g-receive-asset').value;
     const payoutWallet=document.querySelector('#g-wallet').value.trim();
     const webhookUrl=(document.querySelector('#g-webhook')?.value||'').trim();
+    if(document.querySelector('#g-verify-status')?.dataset.verified!=='yes') throw Error('Sign the wallet verification message before creating a payment link.');
     const product=document.querySelector('#g-product').value.trim();
     const amount=String(document.querySelector('#g-amount').value).trim();
-    const login = payoutChain==='Tron' ? 'Tron Wallet' : (payoutChain==='Meta Earth' ? 'ME Wallet' : 'EVM Wallet');
+    const login = payoutChain==='Tron Nile' ? 'Tron Nile wallet' : (payoutChain==='Meta Earth' ? 'Meta Earth wallet' : 'Arbitrum Sepolia wallet');
     const prof=readProfile(localStorage,location.origin);
     const setupRes=await fetch('/api/merchant-setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login,name,payoutChain,payoutAsset,payoutWallet,webhookUrl,logo:prof?.logo||''})});
     const setupCt=(setupRes.headers.get('content-type')||'');
@@ -329,7 +300,7 @@ async function createGatewayRequest(e){
     const order=orderData.order; const url=new URL(location.href); url.hash='/pay/g/'+order.id;
     try{
       addGatewayHistory(localStorage,{id:order.id,product,amount,receiveChain:payoutChain,receiveAsset:payoutAsset,createdAt:order.createdAt});
-      localStorage.setItem('kare.gateway.order.'+order.id, JSON.stringify({order:{...order, merchant:{id:merchantId,name,payoutChain,payoutAsset,payoutWallet,logo:(readProfile(localStorage,location.origin)?.logo||'')}}, assets:{'Meta Earth':['MEC','USDT','USDC'],Arbitrum:['USDC','ETH','USDT'],Ethereum:['ETH','USDC','USDT'],Tron:['USDT','TRX'],Base:['ETH','USDC','USDT'],Optimism:['ETH','USDC','USDT'],Polygon:['POL','USDC','USDT'],'BNB Chain':['BNB','USDC','USDT'],Avalanche:['AVAX','USDC','USDT'],Solana:['SOL','USDC','USDT'],Bitcoin:['BTC'],TON:['TON','USDT']}, sourceChains:['Meta Earth','Arbitrum','Ethereum','Tron','Base','Optimism','Polygon','BNB Chain','Avalanche','Solana','Bitcoin','TON']}));
+      localStorage.setItem('kare.gateway.order.'+order.id, JSON.stringify({order:{...order, merchant:{id:merchantId,name,payoutChain,payoutAsset,payoutWallet,logo:(readProfile(localStorage,location.origin)?.logo||'')}}, assets:{'Meta Earth':['MEC','USDT','USDC'],'Arbitrum Sepolia':['USDT'],'Tron Nile':['USDT']}, sourceChains:['Meta Earth','Arbitrum Sepolia','Tron Nile']}));
     }catch{}
     msg.innerHTML='';
     const box=document.createElement('div'); box.className='success-card';
@@ -424,7 +395,7 @@ async function payGatewayPage(orderId){
     if(!data) throw Error('Order API unavailable. Please refresh in a moment.');
     if(res && !res.ok) throw Error(data.error||'Order not found.');
     const o=data.order, m=o.merchant||{}, assets=data.assets||{};
-    const chains=data.sourceChains||['Meta Earth','Arbitrum','Ethereum','Tron'];
+    const chains=data.sourceChains||['Meta Earth','Arbitrum Sepolia','Tron Nile'];
     const chainOpts=chains.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
     target.innerHTML=`<div class="pay-amount">${esc(o.amount)} <small>${esc(o.payoutAsset)}</small></div>
       <div class="checkout-details">
@@ -478,7 +449,7 @@ async function payGatewayPage(orderId){
   }catch(err){target.textContent=err.message;}
 }
 
-function route(){if(x402Cleanup){x402Cleanup();x402Cleanup=null}if(mePassProbe){mePassProbe.dispose();mePassProbe=null}checkoutRefresh=null;let hash=location.hash;if(hash.startsWith('#/pay/g/')){payGatewayPage(hash.slice(8).split('/')[0]||'');}else if(hash.startsWith('#/pay/')){const parts=hash.slice(6).split('/');payPage(parts[0],parts[1]||'');}else if(hash==='#/app')appPage();else if(hash==='#/demo'){location.hash='#/app';return;}else if(hash==='#/x402-testnet'){app.innerHTML=shell(x402TestnetMarkup());x402Cleanup=setupX402Testnet()}else if(hash==='#/arbitrum-testnet'){app.innerHTML=shell(arbitrumTestnetMarkup());x402Cleanup=setupArbitrumTestnet()}else{home();requestAnimationFrame(setupMotion);if(hash==='#how'||hash==='#principles'){requestAnimationFrame(()=>document.querySelector(hash)?.scrollIntoView({behavior:'smooth'}));return}}if(hash==='#/app')requestAnimationFrame(setupMotion);window.scrollTo({top:0,behavior:'instant'})}window.addEventListener('hashchange',route);route();
+function route(){if(testnetCleanup){testnetCleanup();testnetCleanup=null}if(mePassProbe){mePassProbe.dispose();mePassProbe=null}checkoutRefresh=null;let hash=location.hash;if(hash.startsWith('#/pay/g/')){payGatewayPage(hash.slice(8).split('/')[0]||'');}else if(hash.startsWith('#/pay/')){const parts=hash.slice(6).split('/');payPage(parts[0],parts[1]||'');}else if(hash==='#/app')appPage();else if(hash==='#/demo'){location.hash='#/app';return;}else if(hash==='#/arbitrum-testnet'){app.innerHTML=shell(arbitrumTestnetMarkup());testnetCleanup=setupArbitrumTestnet()}else{home();requestAnimationFrame(setupMotion);if(hash==='#how'||hash==='#principles'){requestAnimationFrame(()=>document.querySelector(hash)?.scrollIntoView({behavior:'smooth'}));return}}if(hash==='#/app')requestAnimationFrame(setupMotion);window.scrollTo({top:0,behavior:'instant'})}window.addEventListener('hashchange',route);route();
 // Supabase PKCE initializes and consumes the one-time code before we remove the callback marker.
 if(emailAuth&&new URL(location.href).searchParams.get('kare_auth')==='1'){emailAuth.currentUser().then(()=>{const u=new URL(location.href);u.searchParams.delete('kare_auth');u.searchParams.delete('code');u.hash='/app';history.replaceState(null,'',u);route()}).catch(()=>{});}
 
