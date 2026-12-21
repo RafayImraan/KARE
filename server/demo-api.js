@@ -107,6 +107,7 @@ export function createDemoApi(env = process.env) {
       const payoutAsset = text(b.payoutAsset, 24), payoutWallet = addr(b.payoutWallet, payoutChain), webhookUrl = text(b.webhookUrl, 300);
       const logo = typeof b.logo === 'string' ? b.logo : '';
       if (!login || !name || !payoutChain || !payoutAsset || !payoutWallet) return ok(400, { error: 'Complete merchant setup (login, name, payout chain/coin, payout wallet).' });
+      if (!ASSETS[payoutChain]?.includes(payoutAsset)) return ok(400, { error: `Payout asset ${payoutAsset} is not listed for ${payoutChain}.` });
       if (logo && (logo.length > 100000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo))) return ok(400, { error: 'Logo must be PNG/JPEG/WebP under 100KB.' });
       if (webhookUrl && !/^https?:\/\//.test(webhookUrl)) return ok(400, { error: 'Webhook URL must be http(s).' });
       const m = { id: randomUUID(), login, name, payoutChain, payoutAsset, payoutWallet, webhookUrl: webhookUrl || '', logo, createdAt: new Date().toISOString(), verified: true, simulation: true };
@@ -150,7 +151,8 @@ export function createDemoApi(env = process.env) {
         const o = state.orders.get(b.orderId);
         if (!o) return ok(404, { error: 'Order not found.' });
         let quote; let mode = solver.mode;
-        quote = await solver.quote({ fromChain, fromAsset, toChain: o.payoutChain, toAsset: o.payoutAsset, amount: o.amount });
+        try { quote = await solver.quote({ fromChain, fromAsset, toChain: o.payoutChain, toAsset: o.payoutAsset, amount: o.amount }); }
+        catch (e) { return ok(400, { error: 'No usable solver quote for this route.', reason: e.message }); }
         const intent = await solver.createIntent({ orderId: o.id, quote });
         quote.intentId = intent.id;
         o.quote = quote; o.fromChain = fromChain; o.fromAsset = fromAsset; o.status = 'quoted';
@@ -167,6 +169,8 @@ export function createDemoApi(env = process.env) {
         if (o.quote?.provider === 'kare-solver-relayer') {
           const sourceTxHash = text(String(b.sourceTxHash || ''), 120);
           if (!sourceTxHash) return ok(400, { error: 'Paste the source chain deposit transaction hash after paying.' });
+          const duplicate = [...state.orders.values()].find(x => x.id !== o.id && x.sourceTxHash?.toLowerCase() === sourceTxHash.toLowerCase());
+          if (duplicate) return ok(409, { error: 'This source transaction was already submitted for another order.' });
           if (o.sourceTxHash && o.sourceTxHash.toLowerCase() !== sourceTxHash.toLowerCase() && o.status === 'source_verified') return ok(400, { error: 'A different source tx hash was already submitted for this order.' });
           o.sourceTxHash = sourceTxHash;
           let sourceProof;
@@ -175,11 +179,11 @@ export function createDemoApi(env = process.env) {
           const m = state.merchants.get(o.merchantId);
           let fill;
           try { fill = await solver.fillOnMe({ order: o, merchant: m, sourceProof }); }
-          catch (e) { o.sourceProof = sourceProof; o.status = 'payout_failed'; return ok(502, { error: 'ME payout failed.', reason: e.message, sourceProof, order: o }); }
+          catch (e) { o.sourceProof = sourceProof; o.status = 'payout_failed'; return ok(502, { error: `${o.payoutChain} payout failed.`, reason: e.message, sourceProof, order: o }); }
           o.sourceProof = sourceProof; o.fill = fill;
           if (fill.status === 'SUCCESS') {
             const out = await emitPaidWebhook(state, o, { provider: 'kare-solver-relayer', status: 'SUCCESS', sourceProof, fill });
-            return ok(200, { ...out, notice: 'Source deposit verified and ME payout sent by relayer. Signed order.paid webhook emitted.' });
+            return ok(200, { ...out, notice: `Source deposit verified and payout sent to the merchant on ${o.payoutChain}. Signed order.paid webhook emitted.` });
           }
           o.status = 'source_verified';
           return ok(202, { ok: false, order: o, sourceProof, fill, notice: fill.note || 'Source verified; payout pending relayer/config. Not marked paid.' });
