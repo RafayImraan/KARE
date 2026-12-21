@@ -164,8 +164,9 @@ export function createDemoApi(env = process.env) {
       });
     }
 
-    if (((pathname.startsWith('/api/orders/') && pathname !== '/api/orders/confirm' && pathname !== '/api/orders/verify-me-tx' && method === 'GET') || (pathname === '/api/order' && method === 'GET'))) {
-      const id = pathname.startsWith('/api/orders/') ? pathname.split('/')[3] : (query.id || '');
+    if (((pathname.startsWith('/api/orders/') && pathname !== '/api/orders/confirm' && pathname !== '/api/orders/verify-me-tx' && method === 'GET') || ((pathname === '/api/order' || pathname === '/api/order-status') && (method === 'GET' || method === 'POST')))) {
+      let id = pathname.startsWith('/api/orders/') ? pathname.split('/')[3] : (query.id || '');
+      if (!id && method === 'POST') { try { id = JSON.parse(body||'{}').id || JSON.parse(body||'{}').orderId || ''; } catch {} }
       return withState(async state => {
         const o = state.orders.get(id);
         if (!o) return ok(404, { error: 'Order not found.' });
