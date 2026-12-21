@@ -4,9 +4,43 @@ import { signWebhook, verifyWebhook } from '../packages/kare-webhooks/index.js';
 import { createSolverRelayer } from './solver-relayer.js';
 import { createStore } from './store.js';
 
-export const SOURCE_CHAINS = ['Meta Earth', 'Arbitrum', 'Ethereum', 'Tron'];
+export const SOURCE_CHAINS = [
+  'Meta Earth','Arbitrum','Ethereum','Tron','Base','Optimism','Polygon','BNB Chain','Avalanche','Solana','Bitcoin','TON','Linea','zkSync Era','Scroll','Blast','Mantle','Celo','Gnosis','Fantom','Cronos','Polygon zkEVM','Arbitrum Nova','Moonbeam','Aurora','opBNB','Zora','Mode','Manta Pacific','Berachain','Sei'
+];
 export const LOGIN_OPTIONS = ['Email magic link', 'ME Wallet', 'EVM Wallet', 'Tron Wallet'];
-export const ASSETS = { 'Meta Earth': ['MEC', 'USDT'], Arbitrum: ['USDC', 'ETH', 'USDT'], Ethereum: ['ETH', 'USDC', 'USDT'], Tron: ['USDT', 'TRX'] };
+export const ASSETS = {
+  'Meta Earth': ['MEC','USDT','USDC'],
+  Arbitrum: ['USDC','ETH','USDT'],
+  Ethereum: ['ETH','USDC','USDT'],
+  Tron: ['USDT','TRX'],
+  Base: ['ETH','USDC','USDT'],
+  Optimism: ['ETH','USDC','USDT'],
+  Polygon: ['POL','USDC','USDT'],
+  'BNB Chain': ['BNB','USDC','USDT'],
+  Avalanche: ['AVAX','USDC','USDT'],
+  Solana: ['SOL','USDC','USDT'],
+  Bitcoin: ['BTC'],
+  TON: ['TON','USDT'],
+  Linea: ['ETH','USDC','USDT'],
+  'zkSync Era': ['ETH','USDC','USDT'],
+  Scroll: ['ETH','USDC','USDT'],
+  Blast: ['ETH','USDC','USDT'],
+  Mantle: ['MNT','USDC','USDT'],
+  Celo: ['CELO','USDC','USDT'],
+  Gnosis: ['xDAI','USDC','USDT'],
+  Fantom: ['FTM','USDC','USDT'],
+  Cronos: ['CRO','USDC','USDT'],
+  'Polygon zkEVM': ['ETH','USDC','USDT'],
+  'Arbitrum Nova': ['ETH','USDC','USDT'],
+  Moonbeam: ['GLMR','USDC','USDT'],
+  Aurora: ['ETH','USDC','USDT'],
+  opBNB: ['BNB','USDC','USDT'],
+  Zora: ['ETH','USDC'],
+  Mode: ['ETH','USDC','USDT'],
+  'Manta Pacific': ['ETH','USDC','USDT'],
+  Berachain: ['BERA','USDC'],
+  Sei: ['SEI','USDC','USDT']
+};
 const DEFAULT_ME_RPC = 'https://beta-hub-8545.explorer-testnet.me';
 const DEFAULT_ME_GENESIS = '0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a';
 
@@ -123,9 +157,10 @@ export function createDemoApi(env = process.env) {
       return withState(async state => {
         const m = state.merchants.get(b.merchantId);
         if (!m) return ok(400, { error: 'Merchant and amount required.' });
-        const order = { id: randomUUID(), merchantId: m.id, product, amount, amountAsset: m.payoutAsset, payoutChain: m.payoutChain, payoutAsset: m.payoutAsset, status: 'pending', createdAt: new Date().toISOString(), quote: null, events: [] };
+        const order = { id: randomUUID(), merchantId: m.id, product, amount, amountAsset: m.payoutAsset, payoutChain: m.payoutChain, payoutAsset: m.payoutAsset, status: 'pending', createdAt: new Date().toISOString(), quote: null, sourceTxHash: null, sourceProof: null, fill: null, events: [] };
         state.orders.set(order.id, order);
-        return ok(201, { order, checkoutUrl: `/pay/${order.id}` });
+        const payUrl = `/pay/g/${order.id}`;
+        return ok(201, { order, checkoutUrl: payUrl, payUrl });
       });
     }
 
@@ -135,7 +170,7 @@ export function createDemoApi(env = process.env) {
         const o = state.orders.get(id);
         if (!o) return ok(404, { error: 'Order not found.' });
         const m = state.merchants.get(o.merchantId) || {};
-        return ok(200, { order: { ...o, merchant: { id: m.id, name: m.name, payoutChain: m.payoutChain, payoutAsset: m.payoutAsset, payoutWallet: m.payoutWallet, logo: m.logo, webhookUrl: m.webhookUrl } } });
+        return ok(200, { order: { ...o, merchant: { id: m.id, name: m.name, payoutChain: m.payoutChain, payoutAsset: m.payoutAsset, payoutWallet: m.payoutWallet, logo: m.logo } }, assets: ASSETS, sourceChains: SOURCE_CHAINS });
       });
     }
 
@@ -171,21 +206,23 @@ export function createDemoApi(env = process.env) {
         if (o.status === 'paid') return ok(200, { ok: true, order: o, webhook: o.lastWebhook || null, notice: 'Already paid.' });
         if (o.quote?.provider === 'kare-solver-relayer') {
           const sourceTxHash = text(String(b.sourceTxHash || ''), 120);
-          if (!sourceTxHash) return ok(400, { error: 'Provide source chain deposit tx hash for solver verification.' });
+          if (!sourceTxHash) return ok(400, { error: 'Paste the source chain deposit transaction hash after paying.' });
+          if (o.sourceTxHash && o.sourceTxHash.toLowerCase() !== sourceTxHash.toLowerCase() && o.status === 'source_verified') return ok(400, { error: 'A different source tx hash was already submitted for this order.' });
+          o.sourceTxHash = sourceTxHash;
           let sourceProof;
           try { sourceProof = await solver.verifySourceDeposit({ intentId: o.quote.intentId, order: o, sourceTxHash }); }
-          catch (e) { return ok(400, { error: 'Source deposit verification failed.', reason: e.message }); }
+          catch (e) { o.status = 'verification_failed'; return ok(400, { error: 'Source deposit verification failed.', reason: e.message, order: o }); }
           const m = state.merchants.get(o.merchantId);
           let fill;
           try { fill = await solver.fillOnMe({ order: o, merchant: m, sourceProof }); }
-          catch (e) { return ok(502, { error: 'ME payout failed.', reason: e.message, sourceProof }); }
+          catch (e) { o.sourceProof = sourceProof; o.status = 'payout_failed'; return ok(502, { error: 'ME payout failed.', reason: e.message, sourceProof, order: o }); }
           o.sourceProof = sourceProof; o.fill = fill;
           if (fill.status === 'SUCCESS') {
             const out = await emitPaidWebhook(state, o, { provider: 'kare-solver-relayer', status: 'SUCCESS', sourceProof, fill });
             return ok(200, { ...out, notice: 'Source deposit verified and ME payout sent by relayer. Signed order.paid webhook emitted.' });
           }
           o.status = 'source_verified';
-          return ok(202, { ok: false, order: o, sourceProof, fill, notice: fill.note || 'Source verified; payout pending relayer/config.' });
+          return ok(202, { ok: false, order: o, sourceProof, fill, notice: fill.note || 'Source verified; payout pending relayer/config. Not marked paid.' });
         }
         const settlement = { provider: o.quote.provider || 'simulated', status: 'SUCCESS', txHash: 'SIMULATED-' + randomBytes(8).toString('hex'), note: 'Simulated same-chain confirmation. No on-chain transfer executed.' };
         const out = await emitPaidWebhook(state, o, settlement);

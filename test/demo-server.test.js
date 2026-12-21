@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {createDemoServer} from '../server/demo-server.js';
@@ -33,7 +33,8 @@ test('solver quote + source deposit verification (relayer not configured)', asyn
   const base = `http://127.0.0.1:${addr.port}`;
   try {
     const cfg = await (await fetch(base+'/api/config')).json();
-    assert.deepEqual(cfg.sourceChains, ['Meta Earth','Arbitrum','Ethereum','Tron']);
+    assert.deepEqual(cfg.sourceChains.slice(0,4), ['Meta Earth','Arbitrum','Ethereum','Tron']);
+    assert.ok(cfg.sourceChains.length >= 31);
     assert.equal(cfg.mode, 'solver-relayer-testnet');
 
     const m = await (await fetch(base+'/api/merchant/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:'ME Wallet',name:'North Star',payoutChain:'Meta Earth',payoutAsset:'MEC',payoutWallet:'0x1111111111111111111111111111111111111111',webhookUrl:''})})).json();
@@ -46,7 +47,7 @@ test('solver quote + source deposit verification (relayer not configured)', asyn
 
     // confirm without source hash
     const bad = await (await fetch(base+'/api/orders/confirm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:o.order.id})})).json();
-    assert.match(bad.error,/source chain deposit tx hash/i);
+    assert.match(bad.error,/source chain deposit transaction hash|source chain deposit tx hash/i);
 
     // confirm with real-verified source deposit; no relayer key => pending fill
     const c = await (await fetch(base+'/api/orders/confirm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:o.order.id,sourceTxHash:'0x'+'b'.repeat(64)})})).json();
@@ -97,3 +98,5 @@ test('manual ME tx hash verification uses RPC and emits signed order.paid', asyn
     await new Promise(r=>rpc.close(r));
   }
 });
+
+
