@@ -129,8 +129,8 @@ export function createDemoApi(env = process.env) {
     return out;
   }
 
-  // handle({method, pathname, body, headers}) -> {status, body}
-  async function handle({ method, pathname, body = '', headers = {} }) {
+  // handle({method, pathname, body, headers, query}) -> {status, body}
+  async function handle({ method, pathname, body = '', headers = {}, query = {} }) {
     const ok = (status, data) => ({ status, body: data });
 
     if (pathname === '/api/health' && method === 'GET') return ok(200, { ok: true, mode: solver.mode, sourceChains: SOURCE_CHAINS, meRpc: ME_RPC, relayer: solver.relayerAddress, depositAddress: solver.depositAddress });
@@ -164,10 +164,9 @@ export function createDemoApi(env = process.env) {
       });
     }
 
-    if (((pathname.startsWith('/api/orders/') && method === 'GET') || (pathname === '/api/order' && method === 'GET'))) {
-      const id = pathname.startsWith('/api/orders/') ? pathname.split('/')[3] : (new URL('http://x' + (pathname.includes('?') ? pathname : pathname)).searchParams.get('id') || '');
+    if (((pathname.startsWith('/api/orders/') && pathname !== '/api/orders/confirm' && pathname !== '/api/orders/verify-me-tx' && method === 'GET') || (pathname === '/api/order' && method === 'GET'))) {
+      const id = pathname.startsWith('/api/orders/') ? pathname.split('/')[3] : (query.id || '');
       return withState(async state => {
-        const oid = id || (state.orders.keys().next().value || '');
         const o = state.orders.get(id);
         if (!o) return ok(404, { error: 'Order not found.' });
         const m = state.merchants.get(o.merchantId) || {};
