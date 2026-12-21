@@ -410,12 +410,13 @@ async function payGatewayPage(orderId){
         <span class="label">PAY WITH THE COIN YOU HOLD</span>
         <label>Chain you pay on<select id="g-chain" class="token-input">${chainOpts}</select></label>
         <label style="margin-top:8px;display:block">Coin you pay with<select id="g-asset" class="token-input"></select></label>
+        <p class="small-print">Need Arbitrum Sepolia test USDT? <a href="#/arbitrum-testnet">Open the test faucet</a>. After deploying it, set that token address as <code>KARE_TOKEN_ARBITRUM_USDT</code> in the API environment.</p>
         <button class="button dark wide" type="button" id="g-quote" style="margin-top:10px">Get exact amount & deposit address</button>
         <div id="g-quote-box" class="small-print" style="margin-top:10px"></div>
       </div>
       <div class="swap-panel" id="g-verify-box" style="margin-top:14px;display:none">
         <span class="label">AFTER YOU PAY</span>
-        <p class="small-print">Send the exact amount to the one-time deposit address on the selected chain, then paste the transaction hash here. Kare verifies the deposit, routes the swap, and settles to the merchant wallet.</p>
+        <p class="small-print">Send the exact amount to the solver deposit address on the selected chain, then paste the transaction hash here. This testnet address is shared. Kare verifies the deposit and sends the configured merchant payout.</p>
         <label>Source transaction hash<input id="g-txhash" class="token-input" placeholder="0x... / tx hash" /></label>
         <button class="button dark wide" type="button" id="g-submit" style="margin-top:10px">I sent it ? verify & settle</button>
         <div id="g-msg" class="message" role="status"></div>
@@ -427,7 +428,7 @@ async function payGatewayPage(orderId){
     chainSel.onchange=setAssets; setAssets();
     if(o.fromChain){chainSel.value=o.fromChain; setAssets(); if(o.fromAsset) assetSel.value=o.fromAsset;}
     const showQuote=(q)=>{const box=document.querySelector('#g-quote-box'); if(!q){box.textContent='';document.querySelector('#g-verify-box').style.display='none';return;}
-      box.innerHTML=`<div class="checkout-details"><div class="checkout-detail"><span>Deposit address (${esc(q.fromChain)})</span><b style="word-break:break-all">${esc(q.depositAddress||'-')}</b></div><div class="checkout-detail"><span>Send amount</span><b>${esc(q.amountIn||'-')} ${esc(q.fromAsset||'')}</b></div><div class="checkout-detail"><span>Merchant receives</span><b>${esc(q.amountOut||o.amount)} ${esc(q.toAsset||o.payoutAsset)} on ${esc(q.toChain||o.payoutChain)}</b></div><div class="checkout-detail"><span>Quote expires</span><b>${esc(q.expiresAt||'-')}</b></div></div><p class="small-print">${esc(q.notice||'')}</p>`;
+      box.innerHTML=`<div class="checkout-details"><div class="checkout-detail"><span>Deposit address (${esc(q.fromChain)})</span><b style="word-break:break-all">${esc(q.depositAddress||'-')}</b></div><div class="checkout-detail"><span>Send amount</span><b>${esc(q.amountIn||'-')} ${esc(q.fromAsset||'')}</b></div><div class="checkout-detail"><span>Solver fee</span><b>${esc(q.solverFee||'0')} ${esc(q.solverFeeAsset||q.fromAsset||'')}</b></div><div class="checkout-detail"><span>Merchant receives</span><b>${esc(q.amountOut||o.amount)} ${esc(q.toAsset||o.payoutAsset)} on ${esc(q.toChain||o.payoutChain)}</b></div><div class="checkout-detail"><span>Quote expires</span><b>${esc(q.expiresAt||'-')}</b></div></div><p class="small-print">${esc(q.rateNote||'')}${q.notice?' '+esc(q.notice):''}</p>`;
       document.querySelector('#g-verify-box').style.display='block';};
     if(o.quote) showQuote(o.quote);
     document.querySelector('#g-quote').onclick=async()=>{

@@ -133,7 +133,7 @@ export function createSolverRelayer(env=process.env){
       depositAddressNote:'Send the exact quoted testnet amount here, then submit the source tx hash. This address is shared by the solver; transaction hashes can only be used once.',
       payoutMode: toChain==='Meta Earth' ? (relayer?'auto':'needs_relayer') : toChain==='Arbitrum Sepolia' ? (arbRelayer?'auto':'needs_relayer') : 'needs_tron_relayer',
       expiresAt:new Date(Date.now()+20*60*1000).toISOString(),
-      notice:'Testnet solver/relayer. Verify addresses and chain before sending test funds. No mainnet. ERC20/Tron verification is basic unless token config is provided.'
+      notice:'Testnet only. Source transfers are checked on the selected chain; payouts use configured relayer inventory. Test tokens have no real-world value.'
     };
   }
 
