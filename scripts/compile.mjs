@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import solc from 'solc';
-const names=['KareSettlement','KareTestToken','KareSwapPay','KareMockRouter','KareAuthorizationTestToken'];
-const artifactNames={KareSettlement:'settlement',KareTestToken:'token',KareSwapPay:'swap-pay',KareMockRouter:'mock-router',KareAuthorizationTestToken:'authorization-token'};
+const names=['KareSettlement','KareTestToken','KareTestUSDT','KareSwapPay','KareMockRouter','KareAuthorizationTestToken'];
+const artifactNames={KareSettlement:'settlement',KareTestToken:'token',KareTestUSDT:'arbitrum-test-usdt',KareSwapPay:'swap-pay',KareMockRouter:'mock-router',KareAuthorizationTestToken:'authorization-token'};
 const sources=Object.fromEntries(names.map(name=>[name+'.sol',{content:fs.readFileSync('contracts/'+name+'.sol','utf8')} ]));
 const input={language:'Solidity',sources,settings:{evmVersion:'paris',optimizer:{enabled:true,runs:200},outputSelection:{'*':{'*':['abi','evm.bytecode.object','evm.deployedBytecode.object','evm.deployedBytecode.immutableReferences']}}}};
 const output=JSON.parse(solc.compile(JSON.stringify(input),{import:(path)=>{try{return {contents:fs.readFileSync('node_modules/'+path,'utf8')}}catch{return {error:'Import not found: '+path}}}}));

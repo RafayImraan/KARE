@@ -1,4 +1,5 @@
-﻿import {x402TestnetMarkup,setupX402Testnet} from './x402-testnet.js';
+import {x402TestnetMarkup,setupX402Testnet} from './x402-testnet.js';
+import {arbitrumTestnetMarkup,setupArbitrumTestnet} from './arbitrum-testnet.js';
 import {demoMarkup,setupDemo} from './demo.js';
 import {createWeb3Auth} from './web3-auth.js';
 import {createWalletDiscovery} from './wallet-discovery.js';
@@ -477,7 +478,7 @@ async function payGatewayPage(orderId){
   }catch(err){target.textContent=err.message;}
 }
 
-function route(){if(x402Cleanup){x402Cleanup();x402Cleanup=null}if(mePassProbe){mePassProbe.dispose();mePassProbe=null}checkoutRefresh=null;let hash=location.hash;if(hash.startsWith('#/pay/g/')){payGatewayPage(hash.slice(8).split('/')[0]||'');}else if(hash.startsWith('#/pay/')){const parts=hash.slice(6).split('/');payPage(parts[0],parts[1]||'');}else if(hash==='#/app')appPage();else if(hash==='#/demo'){location.hash='#/app';return;}else if(hash==='#/x402-testnet'){app.innerHTML=shell(x402TestnetMarkup());x402Cleanup=setupX402Testnet()}else{home();requestAnimationFrame(setupMotion);if(hash==='#how'||hash==='#principles'){requestAnimationFrame(()=>document.querySelector(hash)?.scrollIntoView({behavior:'smooth'}));return}}if(hash==='#/app')requestAnimationFrame(setupMotion);window.scrollTo({top:0,behavior:'instant'})}window.addEventListener('hashchange',route);route();
+function route(){if(x402Cleanup){x402Cleanup();x402Cleanup=null}if(mePassProbe){mePassProbe.dispose();mePassProbe=null}checkoutRefresh=null;let hash=location.hash;if(hash.startsWith('#/pay/g/')){payGatewayPage(hash.slice(8).split('/')[0]||'');}else if(hash.startsWith('#/pay/')){const parts=hash.slice(6).split('/');payPage(parts[0],parts[1]||'');}else if(hash==='#/app')appPage();else if(hash==='#/demo'){location.hash='#/app';return;}else if(hash==='#/x402-testnet'){app.innerHTML=shell(x402TestnetMarkup());x402Cleanup=setupX402Testnet()}else if(hash==='#/arbitrum-testnet'){app.innerHTML=shell(arbitrumTestnetMarkup());x402Cleanup=setupArbitrumTestnet()}else{home();requestAnimationFrame(setupMotion);if(hash==='#how'||hash==='#principles'){requestAnimationFrame(()=>document.querySelector(hash)?.scrollIntoView({behavior:'smooth'}));return}}if(hash==='#/app')requestAnimationFrame(setupMotion);window.scrollTo({top:0,behavior:'instant'})}window.addEventListener('hashchange',route);route();
 // Supabase PKCE initializes and consumes the one-time code before we remove the callback marker.
 if(emailAuth&&new URL(location.href).searchParams.get('kare_auth')==='1'){emailAuth.currentUser().then(()=>{const u=new URL(location.href);u.searchParams.delete('kare_auth');u.searchParams.delete('code');u.hash='/app';history.replaceState(null,'',u);route()}).catch(()=>{});}
 
