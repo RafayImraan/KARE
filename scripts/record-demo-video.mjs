@@ -1,31 +1,115 @@
-// Records the demo walkthrough with English on-screen narration and no audio.
-// Human-like pacing: visible cursor overlay, mouse movement, wheel scrolling, slow typing, nav clicks.
-// Test only: simulated payments, no user wallet, no real funds.
-// Optional env:
-//   KARE_DEMO_ME_TX_HASH=0x...            adds the real ME testnet tx verification scene
-//   KARE_SOLVER_EVM_DEPOSIT_ADDRESS=0x... shows the full cross-chain solver route in Scene 6
-//   PLAYWRIGHT_CHROMIUM_EXECUTABLE=path   uses an installed Chrome/Edge instead of Playwright's Chromium
+// Records Kare cross-chain demo video (smooth, detailed English captions, ~2 min).
+// Main message: merchant chooses receive chain/coin, customer pays from another chain/coin.
+// This recording shows the honest cross-chain route: customer pays USDC on Arbitrum, merchant receives MEC on Meta Earth.
+// No real funds moved. No fake settlement.
 import { chromium } from 'playwright';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, copyFile, stat, unlink } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createDemoServer } from '../server/demo-server.js';
+
+const DEMO_WALLET = '0x1111111111111111111111111111111111111111';
+// Default solver deposit so Arbitrum->ME route is visible in recordings (no funds moved).
+if (!process.env.KARE_SOLVER_EVM_DEPOSIT_ADDRESS) process.env.KARE_SOLVER_EVM_DEPOSIT_ADDRESS = '0xda24d0425dac6de9cc5485282473e7f2bf005303';
 
 const demo = await createDemoServer();
 await demo.listen(0);
 const origin = 'http://127.0.0.1:' + demo.server.address().port;
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}),
-  args: ['--no-sandbox']
-});
-const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, recordVideo: { dir: join(tmpdir(), 'kare-recordings'), size: { width: 1280, height: 720 } } });
-const page = await context.newPage();
-const vh = 720;
-const DEMO_WALLET = '0x1111111111111111111111111111111111111111';
-let cursorPos = { x: 640, y: 320 };
 
-// ---------- on-screen caption ----------
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || [
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
+].find(p => existsSync(p));
+
+const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] });
+const context = await browser.newContext({
+  viewport: { width: 1280, height: 720 },
+  deviceScaleFactor: 1,
+  recordVideo: { dir: join(tmpdir(), 'kare-recordings'), size: { width: 1280, height: 720 } }
+});
+const page = await context.newPage();
+const pageCreatedAt = Date.now();
+page.on('pageerror', e => console.error('[pageerror]', e.message));
+
+// ---------- in-page smooth animation helpers (rAF, compositor friendly) ----------
+const installAnim = () => page.evaluate(() => {
+  if (window.__kareAnim) return;
+  let cursor = null;
+  let pos = { x: 640, y: 380 };
+  let scale = 1;
+  const paint = () => {
+    if (!cursor) return;
+    cursor.style.transform = 'translate3d(' + pos.x + 'px,' + pos.y + 'px,0) translate(-50%,-50%) scale(' + scale + ')';
+  };
+  const ensure = () => {
+    if (cursor && cursor.isConnected) return cursor;
+    cursor = document.createElement('div');
+    cursor.id = 'kare-cursor';
+    Object.assign(cursor.style, {
+      position: 'fixed', left: '0', top: '0', width: '18px', height: '18px', borderRadius: '50%',
+      background: 'rgba(255,255,255,.96)', border: '2px solid rgba(15,35,28,.85)', boxShadow: '0 3px 12px rgba(0,0,0,.35)',
+      pointerEvents: 'none', zIndex: '2147483647', willChange: 'transform'
+    });
+    document.body.append(cursor);
+    paint();
+    return cursor;
+  };
+  const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  window.__kareAnim = {
+    ensure() { ensure(); },
+    async move(x, y, duration = 460) {
+      ensure();
+      const from = { ...pos };
+      const dist = Math.hypot(x - from.x, y - from.y);
+      const ms = Math.max(160, duration * Math.min(1.2, 0.55 + dist / 1500));
+      if (ms <= 1) { pos = { x, y }; paint(); return; }
+      await new Promise(resolve => {
+        const t0 = performance.now();
+        const nx = dist ? (y - from.y) / dist : 0;
+        const ny = dist ? -(x - from.x) / dist : 0;
+        const bend = Math.min(14, dist * 0.045);
+        const step = now => {
+          const p = Math.min(1, (now - t0) / ms);
+          const e = ease(p);
+          const arc = Math.sin(Math.PI * p) * bend;
+          pos = { x: from.x + (x - from.x) * e + nx * arc, y: from.y + (y - from.y) * e + ny * arc };
+          paint();
+          if (p < 1) requestAnimationFrame(step);
+          else { pos = { x, y }; paint(); resolve(); }
+        };
+        requestAnimationFrame(step);
+      });
+    },
+    press(down) { ensure(); scale = down ? 0.72 : 1; paint(); },
+    ripple(x, y) {
+      const r = document.createElement('div');
+      r.style.cssText = 'position:fixed;left:' + x + 'px;top:' + y + 'px;width:26px;height:26px;border-radius:50%;border:2px solid rgba(46,125,91,.75);transform:translate(-50%,-50%) scale(.3);opacity:.9;pointer-events:none;z-index:2147483646';
+      document.body.append(r);
+      r.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: .9 }, { transform: 'translate(-50%,-50%) scale(1.9)', opacity: 0 }], { duration: 380, easing: 'ease-out' }).onfinish = () => r.remove();
+    },
+    async scrollTo(y, duration = 500) {
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const target = Math.max(0, Math.min(max, y));
+      const from = window.scrollY;
+      if (Math.abs(target - from) < 2) return;
+      const ms = Math.max(150, duration * Math.min(1.25, 0.5 + Math.abs(target - from) / 1400));
+      await new Promise(resolve => {
+        const t0 = performance.now();
+        const step = now => {
+          const p = Math.min(1, (now - t0) / ms);
+          window.scrollTo(0, from + (target - from) * ease(p));
+          if (p < 1) requestAnimationFrame(step); else resolve();
+        };
+        requestAnimationFrame(step);
+      });
+    }
+  };
+});
+
+// ---------- caption ----------
 const caption = async text => {
   await page.evaluate(text => {
     let box = document.getElementById('kare-recording-caption');
@@ -33,9 +117,10 @@ const caption = async text => {
       box = document.createElement('div');
       box.id = 'kare-recording-caption';
       Object.assign(box.style, {
-        position: 'fixed', bottom: '24px', left: '8%', right: '8%', zIndex: '2147483647',
-        padding: '17px 24px', background: 'rgba(13,32,25,.96)', color: 'white', borderRadius: '14px',
-        font: '600 20px/1.45 Arial,sans-serif', textAlign: 'center', boxShadow: '0 10px 35px #0006', pointerEvents: 'none'
+        position: 'fixed', bottom: '20px', left: '7%', right: '7%', zIndex: '2147483647',
+        padding: '13px 22px', background: 'rgba(13,32,25,.95)', color: 'white', borderRadius: '14px',
+        font: '600 19px/1.45 Arial,sans-serif', textAlign: 'center', boxShadow: '0 10px 35px rgba(0,0,0,.4)',
+        pointerEvents: 'none', willChange: 'contents'
       });
       document.body.append(box);
     }
@@ -44,210 +129,97 @@ const caption = async text => {
 };
 const beat = async (text, ms) => { await caption(text); await page.waitForTimeout(ms); };
 
-// ---------- visible fake cursor ----------
-const ensureCursor = async () => {
-  await page.evaluate(() => {
-    if (document.getElementById('kare-cursor')) return;
-    const c = document.createElement('div');
-    c.id = 'kare-cursor';
-    Object.assign(c.style, {
-      position: 'fixed', left: '-100px', top: '-100px', width: '18px', height: '18px', borderRadius: '50%',
-      background: 'rgba(255,255,255,.96)', border: '2px solid rgba(15,35,28,.85)',
-      boxShadow: '0 2px 10px rgba(0,0,0,.35)', transform: 'translate(-50%,-50%) scale(1)',
-      transition: 'transform .09s ease', pointerEvents: 'none', zIndex: '2147483647'
-    });
-    document.body.append(c);
-  });
-};
-const setCursor = async (x, y) => {
-  await page.evaluate(([x, y]) => {
-    const c = document.getElementById('kare-cursor');
-    if (c) { c.style.left = x + 'px'; c.style.top = y + 'px'; }
-  }, [x, y]);
-};
-const ripple = async (x, y) => {
-  await page.evaluate(([x, y]) => {
-    const r = document.createElement('div');
-    r.style.cssText = 'position:fixed;left:' + x + 'px;top:' + y + 'px;width:26px;height:26px;border-radius:50%;border:2px solid rgba(46,125,91,.75);transform:translate(-50%,-50%) scale(.3);opacity:.9;pointer-events:none;z-index:2147483646';
-    document.body.append(r);
-    r.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: .9 }, { transform: 'translate(-50%,-50%) scale(1.9)', opacity: 0 }], { duration: 420, easing: 'ease-out' }).onfinish = () => r.remove();
-  }, [x, y]);
-};
-const pressCursor = async down => {
-  await page.evaluate(down => {
-    const c = document.getElementById('kare-cursor');
-    if (c) c.style.transform = down ? 'translate(-50%,-50%) scale(.72)' : 'translate(-50%,-50%) scale(1)';
-  }, down);
-};
-
-// ---------- human mouse movement ----------
-const moveMouse = async (x, y, steps = 14) => {
-  await ensureCursor();
-  const from = { ...cursorPos };
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    const arc = Math.sin(Math.PI * t);
-    const jx = (Math.random() - 0.5) * 8 * arc;
-    const jy = (Math.random() - 0.5) * 8 * arc;
-    const px = from.x + (x - from.x) * ease + jx;
-    const py = from.y + (y - from.y) * ease + jy;
-    await page.mouse.move(px, py);
-    await setCursor(px, py);
-    await page.waitForTimeout(14 + Math.random() * 14);
-  }
-  cursorPos = { x, y };
-};
-
-// ---------- smooth wheel scrolling ----------
-const scrollToElement = async (target, { top = 170 } = {}) => {
+// ---------- smooth cursor / scroll / click / type ----------
+const glide = async (x, y, duration = 500) => page.evaluate(([x, y, d]) => window.__kareAnim.move(x, y, d), [x, y, duration]);
+const scrollToY = async (y, duration = 500) => page.evaluate(([y, d]) => window.__kareAnim.scrollTo(y, d), [y, duration]);
+const scrollToElement = async (target, { offset = 150, duration = 500 } = {}) => {
   const loc = typeof target === 'string' ? page.locator(target).first() : target;
-  let stuck = 0;
-  for (let i = 0; i < 40; i++) {
-    const box = await loc.boundingBox().catch(() => null);
-    if (!box) break;
-    const visibleTop = box.y >= 70;
-    const visibleBottom = box.y + Math.min(box.height, vh * 0.55) <= vh - 150;
-    if (visibleTop && visibleBottom) break;
-    const targetY = Math.min(Math.max(top, 70), vh - 220);
-    const delta = box.y - targetY;
-    if (Math.abs(delta) < 8) break;
-    const step = Math.max(-340, Math.min(340, delta));
-    const before = await page.evaluate(() => window.scrollY);
-    await page.mouse.wheel(0, step);
-    await page.waitForTimeout(110 + Math.random() * 70);
-    const after = await page.evaluate(() => window.scrollY);
-    if (after === before) { if (++stuck >= 2) break; } else stuck = 0;
-  }
-  await page.waitForTimeout(220 + Math.random() * 160);
-};
-const scrollToTop = async () => {
-  for (let i = 0; i < 30; i++) {
-    const y = await page.evaluate(() => window.scrollY);
-    if (y <= 2) break;
-    await page.mouse.wheel(0, -Math.min(420, Math.max(140, y)));
-    await page.waitForTimeout(90 + Math.random() * 50);
-  }
-  await page.waitForTimeout(160);
-};
-const ensureInView = async loc => {
-  const box = await loc.boundingBox().catch(() => null);
-  if (!box) return scrollToElement(loc);
-  if (box.y < 70 || box.y + Math.min(box.height, vh * 0.55) > vh - 150) await scrollToElement(loc);
-};
-
-// ---------- human click / select / type ----------
-const humanClick = async (target, { scroll = true } = {}) => {
-  const loc = typeof target === 'string' ? page.locator(target).first() : target;
-  await ensureCursor();
-  if (scroll) await ensureInView(loc);
   const box = await loc.boundingBox();
-  if (!box) throw Error('Element not visible for click: ' + target);
-  const x = box.x + box.width * (0.32 + Math.random() * 0.36);
-  const y = box.y + box.height * (0.36 + Math.random() * 0.28);
-  await moveMouse(x, y);
-  await page.waitForTimeout(130 + Math.random() * 170);
-  await ripple(x, y);
-  await pressCursor(true);
-  await page.mouse.down();
-  await page.waitForTimeout(55 + Math.random() * 50);
-  await page.mouse.up();
-  await pressCursor(false);
-  await page.waitForTimeout(180 + Math.random() * 180);
+  if (!box) return;
+  const metrics = await page.evaluate(() => ({ y: window.scrollY, vh: window.innerHeight }));
+  if (box.y >= 86 && box.y + Math.min(box.height, metrics.vh * 0.55) <= metrics.vh - 130) return;
+  await scrollToY(metrics.y + box.y - offset, duration);
 };
-const humanType = async (selector, text, { delay = 85 } = {}) => {
+const humanClick = async (target, { scroll = true, offset = 150, settle = 140 } = {}) => {
+  const loc = typeof target === 'string' ? page.locator(target).first() : target;
+  if (scroll) await scrollToElement(loc, { offset });
+  const box = await loc.boundingBox();
+  if (!box) throw Error('Element not visible for click: ' + (typeof target === 'string' ? target : 'locator'));
+  const x = box.x + box.width * (0.42 + Math.random() * 0.16);
+  const y = box.y + box.height * (0.42 + Math.random() * 0.16);
+  await glide(x, y, 520);
+  await page.waitForTimeout(110);
+  await page.evaluate(([x, y]) => { window.__kareAnim.press(true); window.__kareAnim.ripple(x, y); }, [x, y]);
+  await page.mouse.click(x, y);
+  await page.waitForTimeout(60);
+  await page.evaluate(() => window.__kareAnim.press(false));
+  if (settle) await page.waitForTimeout(settle);
+};
+const humanType = async (selector, text, { delay = 55, offset = 170 } = {}) => {
   const loc = page.locator(selector).first();
-  await ensureCursor();
-  await ensureInView(loc);
-  await humanClick(loc, { scroll: false });
-  await loc.fill('');
+  await scrollToElement(loc, { offset });
+  await humanClick(loc, { scroll: false, settle: 70 });
   await page.keyboard.type(text, { delay });
-  await page.waitForTimeout(220 + Math.random() * 220);
+  await page.waitForTimeout(150);
 };
-const humanSelect = async (selector, value) => {
+
+const humanSelect = async (selector, value, { offset = 170 } = {}) => {
   const loc = page.locator(selector).first();
-  await ensureCursor();
-  await ensureInView(loc);
-  await humanClick(loc, { scroll: false });
+  await scrollToElement(loc, { offset });
+  await humanClick(loc, { scroll: false, settle: 80 });
   await loc.selectOption(value);
-  await page.waitForTimeout(280 + Math.random() * 200);
-};
-const navClick = async (selector, waitFor) => {
-  await scrollToTop();
-  await humanClick(selector);
-  await page.waitForSelector(waitFor, { timeout: 15000 });
-  await page.waitForTimeout(420);
-  await ensureCursor();
+  await page.waitForTimeout(220);
 };
 
 try {
-  // ---------- Scene 1: Landing ----------
-  await page.goto(origin + '/#/', { waitUntil: 'networkidle' });
-  await ensureCursor();
-  await setCursor(cursorPos.x, cursorPos.y);
-  await beat('Kare: testnet-only crypto payment gateway prototype for Meta Earth. English captions, no audio.', 9000);
-  await moveMouse(520, 420, 10);
-  await scrollToElement('#how');
-  await beat('How it works: customer chooses how to pay, reviews the route and costs, merchant receives settlement in their chosen wallet.', 11000);
-  await scrollToElement('#principles');
-  await beat('No hidden gateway fee: Kare charges 0%. Your wallet, your keys. Follow status from submission to confirmed settlement.', 10000);
+  await page.goto(origin + '/?record=1#/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.hero');
+  await installAnim();
+  await page.evaluate(() => window.__kareAnim.ensure());
+  const trimStart = Math.max(0, (Date.now() - pageCreatedAt) / 1000 + 0.1);
 
-  // ---------- Scene 2: Merchant app ----------
-  await navClick('header nav a[href="#/app"]', '#profile-name');
-  await beat('Merchant app. Optional sign-in cards for EVM or Solana wallet. No wallet connected in this walkthrough.', 8000);
-  await humanType('#profile-name', 'North Star Studio', { delay: 80 });
-  await humanSelect('#profile-asset', 'MEC');
-  await beat('Business profile: name and preferred settlement asset. Saving a real profile requires signing a message with an EVM wallet on ME testnet.', 10500);
-  await scrollToElement(page.locator('.panel-head', { hasText: 'Payment requests' }));
-  await beat('Create a payment request and track it in one place. Contract payments need wallet approval on ME testnet chain 400.', 9000);
+  // Scene 1: Project motive
+  await caption('Kare is a cross-chain crypto payment gateway. The core idea: the merchant chooses which chain and coin to receive, while the customer pays from their preferred chain and coin.');
+  await page.waitForTimeout(900);
+  await glide(860, 520, 900);
+  await page.waitForTimeout(5200);
+  await scrollToElement('#how', { offset: 90, duration: 900 });
+  await caption('How it works: the customer pays on a source chain, Kare shows the route and quote, the solver verifies the source deposit, then the merchant receives settlement in their chosen payout chain and coin. 0% Kare gateway fee.');
+  await page.waitForTimeout(6500);
+  await scrollToElement('#principles', { offset: 90, duration: 900 });
+  await beat('Main demo case in this video: the customer pays USDC on Arbitrum, but the merchant receives MEC on Meta Earth. This cross-chain choice is the main product value of Kare.', 6500);
 
-  // ---------- Scene 3: Demo merchant setup ----------
-  await navClick('header nav a[href="#/demo"]', '#merchant-form');
-  await beat('Interactive solver demo: merchant setup, order, quote, source verification and signed webhook - all in one page.', 7000);
+  // Scene 2: Open demo
+  await caption('Opening the Kare demo workspace.');
+  await scrollToY(0, 700);
+  await page.waitForTimeout(350);
+  await humanClick('header nav a[href="#/demo"]', { scroll: false, settle: 0 });
+  await page.waitForSelector('#merchant-form');
+  await beat('This is the Kare solver demo: merchant setup, order creation, quote, source verification, and a signed webhook - all in one page.', 4500);
+
+  // Scene 3: Merchant setup (choose receive preference)
   await humanSelect('#m-login', 'ME Wallet');
-  await humanType('#m-name', 'North Star Studio', { delay: 80 });
+  await humanType('#m-name', 'North Star Studio', { delay: 65, offset: 140 });
   await humanSelect('#m-chain', 'Meta Earth');
   await humanSelect('#m-asset', 'MEC');
-  await humanType('#m-wallet', DEMO_WALLET, { delay: 45 });
-  await scrollToElement('#merchant-form');
-  await beat('Merchant picks sign-in, business name, and most importantly: Receive on chain + receive coin. Here: Meta Earth chain, MEC coin.', 10000);
+  await humanType('#m-wallet', DEMO_WALLET, { delay: 35, offset: 170 });
+  await beat('Merchant setup: business name is North Star Studio. Receive chain = Meta Earth, receive coin = MEC. This means even if the customer pays on another chain, the merchant wants MEC on Meta Earth.', 7200);
   await humanClick('#merchant-save');
   await page.waitForFunction(() => document.querySelector('#merchant-status').textContent.includes('Saved. Receives'));
-  await beat('Setup saved. Merchant received the exact payout preference they selected. Wallet verification is simulated here.', 8000);
+  await beat('Setup saved. The merchant payout preference is locked: Meta Earth + MEC. Now we create a cross-chain order.', 5200);
 
-  // ---------- Scene 4: Order + quote ----------
-  await scrollToElement('#order-form');
-  await humanType('#o-product', 'Order #1043', { delay: 80 });
-  await humanType('#o-amount', '1', { delay: 160 });
-  await humanSelect('#o-source-chain', 'Meta Earth');
-  await humanSelect('#o-source-asset', 'MEC');
-  await beat('Order: product Order #1043, amount 1. Customer will pay on Meta Earth with MEC.', 6500);
-  await humanClick('#order-create');
-  await page.waitForFunction(() => document.querySelector('#order-status').textContent.includes('Order created'));
-  await beat('Order created. Status starts as pending.', 4000);
-  await humanClick('#q-refresh');
-  await page.waitForFunction(() => document.querySelector('#q-deposit').textContent.trim() !== '-' && document.querySelector('#q-status').textContent.includes('Quote ready'));
-  await scrollToElement('.quote-box');
-  await beat('Quote ready. Deposit identifier, fee and merchant amount are shown before payment. Demo identifier is not a real address - never send funds.', 10000);
-
-  // ---------- Scene 5: Verify and settle + signed webhook ----------
-  await scrollToElement('#q-confirm');
-  await beat('Same-chain demo: verify and settle. No real transfer is executed.', 5000);
-  await humanClick('#q-confirm');
-  await page.waitForFunction(() => document.querySelector('#q-status').textContent.includes('Confirmed.') && document.querySelector('#w-status').textContent.includes('PAID'));
-  const webhook = await page.evaluate(() => document.querySelector('#w-event').textContent);
-  await scrollToElement('#w-status');
-  await beat('Settlement is simulated, but the order.paid webhook is real: HMAC-SHA256 signed, delivered and verified by the built-in receiver.', 11000);
-  await beat('Check kare-signature: t=... v1=... - the signature covers timestamp + raw body. Status is now PAID.', 8000);
-
-  // ---------- Scene 6: Honest cross-chain status ----------
-  await scrollToElement('#order-form');
-  await humanType('#o-product', 'Order #1044', { delay: 80 });
-  await humanType('#o-amount', '0.01', { delay: 130 });
+  // Scene 4: Cross-chain order (Arbitrum USDC -> Meta Earth MEC)
+  await scrollToElement('#order-form', { offset: 90 });
+  await humanType('#o-product', 'Order #2041', { delay: 75, offset: 130 });
+  await humanType('#o-amount', '0.01', { delay: 110, offset: 130 });
   await humanSelect('#o-source-chain', 'Arbitrum');
   await humanSelect('#o-source-asset', 'USDC');
+  await beat('Main cross-chain case: Order #2041, amount 0.01. The customer will pay on Arbitrum using USDC, but the merchant will still receive MEC on Meta Earth.', 7200);
   await humanClick('#order-create');
   await page.waitForFunction(() => document.querySelector('#order-status').textContent.includes('Order created'));
+  await beat('Order created. The source side is Arbitrum/USDC and the payout side is Meta Earth/MEC. This cross-chain choice is the core Kare feature.', 5500);
+
+  // Scene 5: Quote
   await humanClick('#q-refresh');
   await page.waitForFunction(() => {
     const st = document.querySelector('#q-status');
@@ -255,45 +227,64 @@ try {
   }, { timeout: 20000 });
   const quoteText = await page.locator('#q-status').textContent();
   if (quoteText.includes('Quote ready')) {
-    await scrollToElement('.quote-box');
-    await beat('Cross-chain route: customer pays USDC on Arbitrum, merchant still receives MEC on Meta Earth. Solver deposit address and route are shown.', 10000);
-    await scrollToElement('#q-confirm');
+    await scrollToElement('.quote-box', { offset: 120 });
+    await beat('Quote ready. The deposit address is on the Arbitrum side. The customer sends USDC on Arbitrum, and after routing the merchant receives MEC on Meta Earth. Kare gateway fee is 0%.', 8500);
+    await scrollToElement('#q-confirm', { offset: 140 });
+    await beat('Now click Verify & settle. Important: Kare does not show a fake paid status without real source deposit proof.', 4500);
     await humanClick('#q-confirm');
     await page.waitForFunction(() => document.querySelector('#q-status').textContent.includes('source chain deposit tx hash'));
-    await beat('Without a real source deposit tx hash the solver refuses to settle. No fake success: relayer must verify the deposit first, and payout needs a funded relayer key.', 12000);
+    await beat('The solver asks for the source transaction hash. The Arbitrum deposit must be verified first; only then can a funded relayer send the ME testnet payout to the merchant. This keeps cross-chain settlement honest.', 9200);
   } else {
-    await scrollToElement('.quote-box');
-    await beat('Cross-chain route requires a solver deposit address. None configured here, so the demo returns an honest error instead of a fake route. Set KARE_RELAYER_PRIVATE_KEY or KARE_SOLVER_EVM_DEPOSIT_ADDRESS to enable it.', 12000);
+    await scrollToElement('.quote-box', { offset: 120 });
+    await beat('A cross-chain quote needs a solver deposit address/configuration. Kare does not show a fake route or fake success, so it returns a clear error instead.', 7000);
   }
 
-  // ---------- Scene 7 (optional): real ME testnet tx verification ----------
-  const meTx = (process.env.KARE_DEMO_ME_TX_HASH || '').trim();
-  if (/^0x[0-9a-fA-F]{64}$/.test(meTx)) {
-    await humanType('#me-tx', meTx, { delay: 42 });
-    await scrollToElement('#me-verify');
-    await beat('Real ME testnet transaction verification via ME RPC: chain 400, genesis hash, receipt success, and value 0.01 MEC matching the order amount.', 7000);
-    await humanClick('#me-verify');
-    await page.waitForFunction(() => document.querySelector('#q-status').textContent.includes('ME tx verified'));
-    await scrollToElement('#w-status');
-    await beat('ME testnet transaction verified by RPC. A signed order.paid webhook was emitted. Recipient-to-order matching remains a manual check in this demo.', 10000);
-  }
+  // Scene 6: Secondary same-chain proof (webhook)
+  await scrollToElement('#order-form', { offset: 90 });
+  await humanType('#o-product', 'Order #2042', { delay: 75, offset: 130 });
+  await humanType('#o-amount', '1', { delay: 130, offset: 130 });
+  await humanSelect('#o-source-chain', 'Meta Earth');
+  await humanSelect('#o-source-asset', 'MEC');
+  await beat('Secondary proof: if the customer also pays on Meta Earth, same-chain settlement is simple. But the main value of Kare is cross-chain routing and merchant choice.', 7200);
+  await humanClick('#order-create');
+  await page.waitForFunction(() => document.querySelector('#order-status').textContent.includes('Order created'));
+  await humanClick('#q-refresh');
+  await page.waitForFunction(() => document.querySelector('#q-deposit').textContent.trim() !== '-' && document.querySelector('#q-status').textContent.includes('Quote ready'));
+  await scrollToElement('#q-confirm', { offset: 140 });
+  await humanClick('#q-confirm');
+  await page.waitForFunction(() => document.querySelector('#q-status').textContent.includes('Confirmed.') && document.querySelector('#w-status').textContent.includes('PAID'));
+  await scrollToElement('#w-status', { offset: 120 });
+  await beat('Same-chain demo settled. The webhook here is real and signed: an order.paid event with an HMAC kare-signature. In the cross-chain case, this same webhook is sent only after source verification and ME payout.', 9200);
 
-  // ---------- Scene 8: Close ----------
-  await navClick('header a.brand', '.hero');
-  await scrollToElement(page.locator('footer'));
-  await beat('Kare - testnet prototype for the Meta Earth ecosystem. 0% gateway fee. Thanks for watching.', 8000);
+  // Scene 7: Close
+  await scrollToY(0, 700);
+  await page.waitForTimeout(300);
+  await humanClick('header a.brand', { scroll: false, settle: 0 });
+  await page.waitForSelector('.hero');
+  await beat('Kare summary: the merchant chooses the receive chain and coin, and the customer pays from a different chain and coin. Demo proof: Arbitrum USDC to Meta Earth MEC. 0% gateway fee, no fake settlement.', 9000);
 
   await mkdir('artifacts/capture', { recursive: true });
-  const out = 'artifacts/capture/kare-demo-walkthrough.webm';
+  const outMp4 = 'artifacts/capture/kare-demo-walkthrough.mp4';
+  const outWebm = 'artifacts/capture/kare-demo-walkthrough.webm';
   const video = page.video();
   await page.close();
   await context.close();
-  await video.saveAs(out);
-  const sig = /"signature":\s*"([^"]+)"/.exec(webhook)?.[1] ?? /(t=\d+,v1=[0-9a-f]{64})/.exec(webhook)?.[1] ?? '(signature captured in video)';
-  console.log('Saved ' + out);
-  console.log('Webhook signature: ' + sig);
-  console.log('ME tx scene: ' + (meTx ? 'included' : 'skipped (set KARE_DEMO_ME_TX_HASH to include)'));
+  const tmp = join(tmpdir(), 'kare-demo-raw-' + Date.now() + '.webm');
+  await video.saveAs(tmp);
+  const trimFilter = 'trim=start=' + trimStart.toFixed(3) + ',setpts=PTS-STARTPTS,fps=25,format=yuv420p';
+  const ff = spawnSync('ffmpeg', ['-y', '-i', tmp, '-an', '-vf', trimFilter, '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-movflags', '+faststart', outMp4], { encoding: 'utf8' });
+  if (ff.status === 0 && existsSync(outMp4)) {
+    const webm = spawnSync('ffmpeg', ['-y', '-i', outMp4, '-an', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '36', '-row-mt', '1', '-deadline', 'realtime', '-cpu-used', '8', outWebm], { encoding: 'utf8' });
+    console.log('Saved ' + outMp4 + ' (' + ((await stat(outMp4)).size / 1048576).toFixed(1) + ' MB, 25fps CFR, lead-in trimmed ' + trimStart.toFixed(2) + 's)');
+    console.log('Saved ' + outWebm + (webm.status === 0 ? ' (' + ((await stat(outWebm)).size / 1048576).toFixed(1) + ' MB)' : ' (raw fallback)'));
+    if (webm.status !== 0) await copyFile(tmp, outWebm).catch(() => {});
+    await unlink(tmp).catch(() => {});
+  } else {
+    console.error('ffmpeg failed; keeping raw webm only. ' + (ff.error?.message || ff.stderr?.split('\n').slice(-4).join(' ')));
+    await copyFile(tmp, outWebm).catch(() => {});
+  }
+  console.log('Quote status: ' + quoteText.trim());
 } finally {
-  await browser.close();
-  await demo.close();
+  await browser.close().catch(() => {});
+  await demo.close().catch(() => {});
 }

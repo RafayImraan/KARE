@@ -92,3 +92,7 @@
   .app-cols,.app-cols-main{grid-template-columns:1fr}
   .app-dev-grid{grid-template-columns:1fr}
 }
+
+/* ?record=1: stable frames for screen recording (no ambient animation, no smooth-scroll). */
+html.recording *{animation:none!important;transition:none!important}
+html.recording{scroll-behavior:auto!important}
