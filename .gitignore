@@ -4,3 +4,6 @@ dist/
 !.env.example
 artifacts/capture/
 *.zip
+
+.vercel
+.env*.local
