@@ -8,7 +8,7 @@ export {SOURCE_CHAINS, LOGIN_OPTIONS, ASSETS};
 
 const root=resolve('dist');
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'DENY'};
-const json=(res,status,data)=>{res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
+const json=(res,status,data,extra={})=>{res.writeHead(status,{...headers,...extra,'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
 
 export async function createDemoServer(env=process.env){
   const api=createDemoApi(env);
@@ -18,8 +18,8 @@ export async function createDemoServer(env=process.env){
       if(u.pathname.startsWith('/api/')){
         let raw='';
         for await(const c of req){raw+=c; if(Buffer.byteLength(raw)>120000) return json(res,413,{error:'Request too large.'});}
-        const out=await api.handle({method:req.method,pathname:u.pathname,body:raw,headers:req.headers});
-        return json(res,out.status,out.body);
+        const out=await api.handle({method:req.method,pathname:u.pathname,body:raw,headers:req.headers,query:Object.fromEntries(u.searchParams)});
+        return json(res,out.status,out.body,out.headers);
       }
       if(req.method!=='GET'&&req.method!=='HEAD') return json(res,405,{error:'Method not allowed'});
       let path; try{path=decodeURIComponent(u.pathname)}catch{return json(res,400,{error:'Bad path'})}

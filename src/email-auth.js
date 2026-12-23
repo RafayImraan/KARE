@@ -11,10 +11,12 @@ export function emailRedirect(href){const u=new URL(href);if(!['https:','http:']
 export function createEmailAuth({url,key,clientFactory=createClient}){
  if(!authConfigValid(url,key))return null;
  const client=clientFactory(url,key,{auth:{flowType:'pkce',detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
+ async function syncBackendSession(token){try{await fetch('/api/auth/session',{method:'POST',credentials:'same-origin',headers:{authorization:'Bearer '+token}})}catch{}}
  return Object.freeze({
   client,
   async requestLink(email,href){if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||/[\r\n]/.test(email))throw Error('Enter a valid email address.');const {error}=await client.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:emailRedirect(href)}});if(error)throw Error('Could not send the sign-in link. Check your configuration and try again.');},
-  async currentUser(){const {data,error}=await client.auth.getUser();if(error||!data?.user)return null;return {email:typeof data.user.email==='string'?data.user.email:''}},
+  async currentUser(){const {data,error}=await client.auth.getUser();if(error||!data?.user)return null;if(typeof client.auth.getSession==='function'){const session=await client.auth.getSession();if(!session.error&&session.data?.session?.access_token)await syncBackendSession(session.data.session.access_token)}return {email:typeof data.user.email==='string'?data.user.email:''}},
+  async accessToken(){const {data,error}=await client.auth.getSession();if(error||!data?.session?.access_token)return null;await syncBackendSession(data.session.access_token);return data.session.access_token},
   async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw Error('Sign-out failed. Please try again.')}
  });
 }

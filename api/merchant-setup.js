@@ -24,7 +24,7 @@ export default async function handler(req, res) {
   try {
     const body = ['POST','PUT','PATCH','DELETE'].includes(req.method||'GET') ? await readBody(req) : '';
     const out = await demo.handle({ method: req.method || 'GET', pathname, body, headers: req.headers || {}, query: Object.fromEntries(url.searchParams) });
-    return json(res, out.status, out.body);
+    return json(res, out.status, out.body, out.headers);
   } catch (e) {
     console.error('[kare-api]', e);
     return json(res, 500, { error: 'Internal error' });
