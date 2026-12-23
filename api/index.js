@@ -14,13 +14,19 @@ export default async function handler(req, res) {
   try {
     const host = req.headers.host || 'localhost';
     const url = new URL(req.url || '/', `https://${host}`);
+    const routedPath = url.searchParams.get('__kare_path');
+    const pathname = routedPath
+      ? `/api/${routedPath.replace(/^\/+|\/+$/g, '')}`
+      : url.pathname.replace(/\/$/, '') || '/';
+    const query = Object.fromEntries(url.searchParams);
+    delete query.__kare_path;
     const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method || 'GET') ? await readBody(req) : '';
     const out = await demo.handle({
       method: req.method || 'GET',
-      pathname: url.pathname.replace(/\/$/, '') || '/',
+      pathname,
       body,
       headers: req.headers || {},
-      query: Object.fromEntries(url.searchParams)
+      query
     });
     res.status(out.status);
     for (const [name, value] of Object.entries(out.headers || {})) res.setHeader(name, value);
